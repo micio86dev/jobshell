@@ -11,6 +11,7 @@ const fake = (present: boolean): { deps: BrowserDeps; downloads: string[] } => {
     deps: {
       pathIn: (dir) => `${dir}/chrome/chrome`,
       exists: () => present || downloads.length > 0,
+      clean: async () => undefined,
       download: async (dir) => {
         downloads.push(dir);
       },
@@ -36,8 +37,20 @@ test('a missing browser is downloaded once into the folder asked for', async () 
 
 test('a failed or incomplete download is a sentence that says what to do', async () => {
   const reason = 'the browser could not be downloaded: check the connection and try again, or set JOBSHELL_CHROME to a Chrome for Testing you installed';
-  const failing: BrowserDeps = { pathIn: () => '/x', exists: () => false, download: async () => Promise.reject(new Error('ENOTFOUND')) };
+  const failing: BrowserDeps = { pathIn: () => '/x', exists: () => false, clean: async () => undefined, download: async () => Promise.reject(new Error('ENOTFOUND')) };
   assert.deepEqual(await ensureBrowser('/d', failing), { ok: false, reason });
-  const empty: BrowserDeps = { pathIn: () => '/x', exists: () => false, download: async () => undefined };
+  const empty: BrowserDeps = { pathIn: () => '/x', exists: () => false, clean: async () => undefined, download: async () => undefined };
   assert.deepEqual(await ensureBrowser('/d', empty), { ok: false, reason });
+});
+
+test('what is left of a damaged install is removed before downloading again', async () => {
+  const steps: string[] = [];
+  const deps: BrowserDeps = {
+    pathIn: () => '/x',
+    exists: () => steps.includes('download'),
+    clean: async () => { steps.push('clean'); },
+    download: async () => { steps.push('download'); },
+  };
+  assert.equal((await ensureBrowser('/d', deps)).ok, true);
+  assert.deepEqual(steps, ['clean', 'download']);
 });
