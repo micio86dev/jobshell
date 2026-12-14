@@ -44,6 +44,15 @@ struct Sources {
     browser: Option<Child>,
 }
 
+fn stop_bridge(sources: &Mutex<Sources>) {
+    if let Ok(mut held) = sources.lock() {
+        if let Some(mut bridge) = held.bridge.take() {
+            let _ = bridge.kill();
+            let _ = bridge.wait();
+        }
+    }
+}
+
 fn stop_sources(sources: &Mutex<Sources>) {
     if let Ok(mut held) = sources.lock() {
         if let Some(mut bridge) = held.bridge.take() {
@@ -133,7 +142,7 @@ const KEY_ACCOUNTS: [&str; 5] = ["typesafe", "anthropic", "openai", "gemini", "q
 /// touches a file and never appears in a process argument list — the two things `AGENTS.md`
 /// forbids. The agent reads it back through the same keychain.
 #[tauri::command]
-fn agent_save_key(account: String, value: String) -> Result<(), String> {
+fn agent_save_key(account: String, value: String, sources: State<'_, Arc<Mutex<Sources>>>) -> Result<(), String> {
     if !KEY_ACCOUNTS.contains(&account.as_str()) {
         return Err(format!("unknown key account: {account}"));
     }
@@ -141,7 +150,12 @@ fn agent_save_key(account: String, value: String) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("the key is empty".to_string());
     }
-    secrets::store_secret(&account, trimmed).map_err(|error| error.to_string())
+    secrets::store_secret(&account, trimmed).map_err(|error| error.to_string())?;
+    // Outside macOS the bridge holds the keys it started with: stop it, the next open starts it again.
+    if !cfg!(target_os = "macos") {
+        stop_bridge(&sources);
+    }
+    Ok(())
 }
 
 /// Tell the window one step of a run has happened. A failed emit only loses a progress line.

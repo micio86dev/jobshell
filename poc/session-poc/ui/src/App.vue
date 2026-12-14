@@ -178,7 +178,7 @@ const openPosting = async (url: string): Promise<void> => {
 const sourcesMessage = ref('');
 
 const openSources = async (): Promise<void> => {
-  sourcesMessage.value = 'apro il bridge e il browser…';
+  sourcesMessage.value = 'apro il bridge e il browser (la prima volta scarico il browser, serve qualche minuto)…';
   try {
     const message = await invoke<string>('agent_open_sources');
     sourcesMessage.value = `fonti aperte: ${message}`;

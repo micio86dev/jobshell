@@ -685,14 +685,20 @@ pub fn run_validate_profile(payload: &str) -> Result<()> {
 }
 
 /// The browser the app drives: a dedicated Chrome for Testing, because a branded Chrome
-/// ignores `--load-extension` (the finding recorded in the Phase 0 evidence).
-pub fn chrome_path() -> PathBuf {
-    if let Ok(path) = std::env::var("JOBSHELL_CHROME") {
-        return PathBuf::from(path);
+/// ignores `--load-extension` (the finding recorded in the Phase 0 evidence). `JOBSHELL_CHROME`
+/// names one the user installed; otherwise the agent downloads its pinned version once.
+pub fn chrome_path() -> Result<PathBuf> {
+    if let Some(path) = std::env::var_os("JOBSHELL_CHROME") {
+        return Ok(PathBuf::from(path));
     }
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../../.cache/pw-browsers/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-    )
+    let args = browser_args(&evidence_dir().join("browser"));
+    let (code, stdout, stderr) = pipe_to_agent_script(&args, "", &[])?;
+    interpret_exit(code, &stdout, &stderr, "browser download").map(PathBuf::from)
+}
+
+/// The command that prints where the dedicated browser is, downloading it when it is missing.
+pub fn browser_args(dir: &Path) -> Vec<String> {
+    vec!["src/browser-cli.ts".to_string(), "--dir".to_string(), dir.display().to_string()]
 }
 
 /// A profile the app owns, so the user's everyday browser is never touched.
@@ -741,10 +747,10 @@ pub fn start_bridge() -> Result<Option<Child>> {
 
 /// Open the dedicated browser on the sources that need a login.
 pub fn open_browser() -> Result<Child> {
-    let chrome = chrome_path();
+    let chrome = chrome_path()?;
     if !chrome.exists() {
         anyhow::bail!(
-            "no browser at {}. Set JOBSHELL_CHROME to a Chrome for Testing binary.",
+            "no browser at {}. Check JOBSHELL_CHROME, or unset it to use the downloaded one.",
             chrome.display()
         );
     }
@@ -1445,6 +1451,11 @@ mod program_tests {
         assert_eq!(found, vec![
             ("claude".to_string(), true), ("codex".to_string(), true), ("gemini".to_string(), false), ("opencode".to_string(), false),
         ]);
+    }
+
+    #[test]
+    fn the_dedicated_browser_is_asked_for_in_the_folder_the_app_owns() {
+        assert_eq!(super::browser_args(Path::new("/data/browser")), vec!["src/browser-cli.ts", "--dir", "/data/browser"]);
     }
 
     #[test]

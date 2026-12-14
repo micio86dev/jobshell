@@ -47,6 +47,10 @@ try {
   // Loads the whole lead pipeline and its imports; without a profile it stops before any request.
   const leads = spawnSync(node, ['src/leads/cli.ts'], { cwd: agent, env, encoding: 'utf8', timeout: 60_000 });
   assert.doesNotMatch(leads.stderr, /ERR_MODULE_NOT_FOUND|SyntaxError/, leads.stderr);
+  // The browser downloader and its dependencies are packaged: asked without a folder, it refuses.
+  const browser = spawnSync(node, ['src/browser-cli.ts'], { cwd: agent, env, encoding: 'utf8', timeout: 60_000 });
+  assert.equal(browser.status, 2, browser.stderr);
+  assert.match(browser.stderr, /--dir <folder> is required/);
   console.log(`smoke ok: ${bundle}`);
 } finally {
   rmSync(home, { recursive: true, force: true });
