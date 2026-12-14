@@ -44,6 +44,15 @@ struct Sources {
     browser: Option<Child>,
 }
 
+fn stop_bridge(sources: &Mutex<Sources>) {
+    if let Ok(mut held) = sources.lock() {
+        if let Some(mut bridge) = held.bridge.take() {
+            let _ = bridge.kill();
+            let _ = bridge.wait();
+        }
+    }
+}
+
 fn stop_sources(sources: &Mutex<Sources>) {
     if let Ok(mut held) = sources.lock() {
         if let Some(mut bridge) = held.bridge.take() {
@@ -133,7 +142,7 @@ const KEY_ACCOUNTS: [&str; 5] = ["typesafe", "anthropic", "openai", "gemini", "q
 /// touches a file and never appears in a process argument list — the two things `AGENTS.md`
 /// forbids. The agent reads it back through the same keychain.
 #[tauri::command]
-fn agent_save_key(account: String, value: String) -> Result<(), String> {
+fn agent_save_key(account: String, value: String, sources: State<'_, Arc<Mutex<Sources>>>) -> Result<(), String> {
     if !KEY_ACCOUNTS.contains(&account.as_str()) {
         return Err(format!("unknown key account: {account}"));
     }
@@ -141,7 +150,12 @@ fn agent_save_key(account: String, value: String) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("the key is empty".to_string());
     }
-    secrets::store_secret(&account, trimmed).map_err(|error| error.to_string())
+    secrets::store_secret(&account, trimmed).map_err(|error| error.to_string())?;
+    // Outside macOS the bridge holds the keys it started with: stop it, the next open starts it again.
+    if !cfg!(target_os = "macos") {
+        stop_bridge(&sources);
+    }
+    Ok(())
 }
 
 /// Tell the window one step of a run has happened. A failed emit only loses a progress line.
@@ -493,13 +507,26 @@ fn uuid_like() -> anyhow::Result<String> {
 async fn agent_open_sources(sources: State<'_, Arc<Mutex<Sources>>>) -> Result<String, String> {
     let held = Arc::clone(&sources);
     tauri::async_runtime::spawn_blocking(move || {
-        let bridge_started = agent::start_bridge().map_err(|error| error.to_string())?;
-        let browser = agent::open_browser().map_err(|error| error.to_string())?;
-        let mut guard = held.lock().map_err(|error| error.to_string())?;
-        if let Some(child) = bridge_started {
-            guard.bridge = Some(child);
+        // One opening at a time: a second click must not start a second download or bridge.
+        static OPENING: Mutex<()> = Mutex::new(());
+        let Ok(_opening) = OPENING.try_lock() else {
+            return Err("sto già aprendo le fonti".to_string());
+        };
+        // The browser first: it may take minutes to download, and nothing is left running if it fails.
+        let chrome = agent::chrome_path().map_err(|error| error.to_string())?;
+        if let Some(child) = agent::start_bridge().map_err(|error| error.to_string())? {
+            held.lock().map_err(|error| error.to_string())?.bridge = Some(child);
         }
-        guard.browser = Some(browser);
+        let open = held
+            .lock()
+            .map_err(|error| error.to_string())?
+            .browser
+            .as_mut()
+            .is_some_and(|browser| matches!(browser.try_wait(), Ok(None)));
+        if !open {
+            let browser = agent::open_browser(&chrome).map_err(|error| error.to_string())?;
+            held.lock().map_err(|error| error.to_string())?.browser = Some(browser);
+        }
         Ok::<String, String>(format!(
             "bridge on 127.0.0.1:8787 · browser profile {}",
             agent::browser_profile_dir().display()
