@@ -4,6 +4,8 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-14
+
 ### Fixed
 - Sources that need a login now open in an installed app: the dedicated browser (Chrome for Testing) is downloaded from Google the first time, at a pinned version. `JOBSHELL_CHROME` still names your own.
 - Windows and Linux: after saving a key, the next opening of the sources uses it without restarting the app.
