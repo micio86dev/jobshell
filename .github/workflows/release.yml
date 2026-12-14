@@ -59,12 +59,19 @@ jobs:
           npm install --no-save --ignore-scripts
           node --test "test/*.test.ts"
 
+      # The installers carry the agent and the Node that runs it (needs pnpm, set up above).
+      - name: Stage and smoke-test the packaged agent
+        run: |
+          node scripts/stage-agent.mjs
+          node scripts/smoke-agent.mjs
+
       - name: Build and publish the draft release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: poc/session-poc/app
+          args: --config tauri.bundle.conf.json
           tagName: ${{ github.ref_name }}
           releaseName: "Jobshell ${{ github.ref_name }}"
           releaseDraft: true

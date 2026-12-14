@@ -82,3 +82,15 @@ test('only the declared accounts can be read, and the keyring is not touched for
   assert.throws(() => readSecret('someone-else', runner), /not a declared key account/);
   assert.equal(calls, 0, 'no keyring call for an undeclared account');
 });
+
+test('outside macOS the key is the one the desktop app handed over, and no program is asked', () => {
+  for (const platform of ['win32', 'linux'] as const) {
+    assert.equal(readSecret('anthropic', undefined, { platform, env: { JOBSHELL_KEY_ANTHROPIC: ' sk-test \n' } }), 'sk-test');
+    assert.equal(readSecret('openai', undefined, { platform, env: {} }), null);
+    assert.throws(() => readSecret('other', undefined, { platform, env: { JOBSHELL_KEY_OTHER: 'x' } }), /not a declared key account/);
+  }
+});
+
+test('on macOS a handed-over variable is ignored: the keychain stays the source', () => {
+  assert.equal(readSecret('anthropic', runnerReturning(44), { platform: 'darwin', env: { JOBSHELL_KEY_ANTHROPIC: 'sk-test' } }), null);
+});

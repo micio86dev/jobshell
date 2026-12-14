@@ -1,4 +1,5 @@
 // What the user's own decisions change: the order companies are judged in when the budget is short, and nothing else.
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -59,7 +60,7 @@ test('the file the app writes is read, a missing one means no weights, and anyth
 });
 
 test('the file the Rust side writes (one shared fixture) is read as it was meant', () => {
-  const path = new URL('./fixtures/leads/preferences.json', import.meta.url).pathname;
+  const path = fileURLToPath(new URL('./fixtures/leads/preferences.json', import.meta.url));
   assert.deepEqual(loadPreferences(path), { ok: true, weights: { 'hn-hiring': 1.38, 'yc-hiring': 0.75 } });
 });
 
