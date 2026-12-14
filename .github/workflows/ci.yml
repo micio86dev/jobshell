@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-latest, windows-latest, ubuntu-latest]
     defaults:
       run:
         shell: bash
@@ -137,3 +137,73 @@ jobs:
       - name: Build the shell
         working-directory: poc/session-poc/app
         run: cargo build --release
+
+  # Builds the real installers, installs them, and runs the agent they carry.
+  package:
+    name: installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            bundles: app
+          - os: windows-latest
+            bundles: nsis
+          - os: ubuntu-latest
+            bundles: deb
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Linux system libraries for Tauri
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Build the UI the desktop app embeds
+        working-directory: poc/session-poc/ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+      - name: Stage the packaged agent
+        run: node scripts/stage-agent.mjs
+      - uses: tauri-apps/tauri-action@v0
+        with:
+          projectPath: poc/session-poc/app
+          args: --config tauri.bundle.conf.json --bundles ${{ matrix.bundles }}
+      - name: Test the desktop crate
+        working-directory: poc/session-poc/app
+        run: cargo test
+      - name: Smoke-test the installed app (macOS)
+        if: matrix.os == 'macos-latest'
+        run: node scripts/smoke-agent.mjs poc/session-poc/app/target/release/bundle/macos/Jobshell.app/Contents/Resources/bundle
+      - name: Install and smoke-test the app (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem poc/session-poc/app/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $dir = "$env:LOCALAPPDATA\Jobshell"
+          node scripts/smoke-agent.mjs "$dir\bundle"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $exe = Get-ChildItem "$dir\*.exe" | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1
+          $app = Start-Process -FilePath $exe.FullName -PassThru
+          Start-Sleep -Seconds 15
+          if ($app.HasExited) { Write-Error "the installed app exited with $($app.ExitCode)"; exit 1 }
+          Stop-Process -Id $app.Id -Force
+      - name: Install and smoke-test the app (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get install -y ./poc/session-poc/app/target/release/bundle/deb/*.deb
+          node scripts/smoke-agent.mjs "/usr/lib/Jobshell/bundle"

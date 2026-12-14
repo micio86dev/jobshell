@@ -4,6 +4,15 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 
 ## [Unreleased]
 
+### Fixed
+- The installers now carry the job agent and the Node that runs it, so an installed app can search without the repository or a Node install.
+- Windows and Linux: the agent can use the API keys saved in Settings. The app reads them from the system keyring and hands them to the process it starts, in memory only.
+- Windows: Claude Code, Codex, Gemini CLI and OpenCode are found and started (`.exe` and `.cmd`), no console window opens, and the app's folders follow the Windows user folder.
+
+### Known limits
+- The dedicated browser for sources that need a login is still installed separately (`JOBSHELL_CHROME`).
+- Linux keeps saved keys in the kernel keyring, which is emptied at reboot.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

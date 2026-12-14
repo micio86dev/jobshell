@@ -27,3 +27,6 @@ evidence/*.jsonl
 
 # Local harness state (skill registry paths are machine-specific): never tracked.
 .atl/
+
+# The agent and Node staged for the installers (scripts/stage-agent.mjs).
+poc/session-poc/app/bundle/
