@@ -685,14 +685,20 @@ pub fn run_validate_profile(payload: &str) -> Result<()> {
 }
 
 /// The browser the app drives: a dedicated Chrome for Testing, because a branded Chrome
-/// ignores `--load-extension` (the finding recorded in the Phase 0 evidence).
-pub fn chrome_path() -> PathBuf {
-    if let Ok(path) = std::env::var("JOBSHELL_CHROME") {
-        return PathBuf::from(path);
+/// ignores `--load-extension` (the finding recorded in the Phase 0 evidence). `JOBSHELL_CHROME`
+/// names one the user installed; otherwise the agent downloads its pinned version once.
+pub fn chrome_path() -> Result<PathBuf> {
+    if let Some(path) = std::env::var_os("JOBSHELL_CHROME") {
+        return Ok(PathBuf::from(path));
     }
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../../.cache/pw-browsers/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-    )
+    let args = browser_args(&evidence_dir().join("browser"));
+    let (code, stdout, stderr) = pipe_to_agent_script(&args, "", &[])?;
+    interpret_exit(code, &stdout, &stderr, "browser download").map(PathBuf::from)
+}
+
+/// The command that prints where the dedicated browser is, downloading it when it is missing.
+pub fn browser_args(dir: &Path) -> Vec<String> {
+    vec!["src/browser-cli.ts".to_string(), "--dir".to_string(), dir.display().to_string()]
 }
 
 /// A profile the app owns, so the user's everyday browser is never touched.
@@ -740,21 +746,35 @@ pub fn start_bridge() -> Result<Option<Child>> {
 }
 
 /// Open the dedicated browser on the sources that need a login.
-pub fn open_browser() -> Result<Child> {
-    let chrome = chrome_path();
+pub fn open_browser(chrome: &Path) -> Result<Child> {
     if !chrome.exists() {
         anyhow::bail!(
-            "no browser at {}. Set JOBSHELL_CHROME to a Chrome for Testing binary.",
+            "no browser at {}. Check JOBSHELL_CHROME, or unset it to use the downloaded one.",
             chrome.display()
         );
     }
     let profile = browser_profile_dir();
     std::fs::create_dir_all(&profile).with_context(|| format!("creating {}", profile.display()))?;
 
-    Command::new(&chrome)
+    let mut child = Command::new(chrome)
         .args(chrome_args(&profile, &extension_dir()))
         .spawn()
-        .with_context(|| format!("starting {}", chrome.display()))
+        .with_context(|| format!("starting {}", chrome.display()))?;
+    ensure_still_running(&mut child, Duration::from_secs(3))?;
+    Ok(child)
+}
+
+/// A browser that dies at once must not be reported as open (a Linux system that refuses its
+/// sandbox does exactly that). A launch handed over to a running browser leaves with success.
+pub fn ensure_still_running(child: &mut Child, wait: Duration) -> Result<()> {
+    std::thread::sleep(wait);
+    if let Some(status) = child.try_wait().context("checking the browser")? {
+        anyhow::ensure!(
+            status.success(),
+            "the browser closed as soon as it started ({status}). On Linux it may need its sandbox allowed, or set JOBSHELL_CHROME to a Chrome for Testing installed by your system."
+        );
+    }
+    Ok(())
 }
 
 /// Read the newest run, if there is one.
@@ -1445,6 +1465,25 @@ mod program_tests {
         assert_eq!(found, vec![
             ("claude".to_string(), true), ("codex".to_string(), true), ("gemini".to_string(), false), ("opencode".to_string(), false),
         ]);
+    }
+
+    #[test]
+    fn the_dedicated_browser_is_asked_for_in_the_folder_the_app_owns() {
+        assert_eq!(super::browser_args(Path::new("/data/browser")), vec!["src/browser-cli.ts", "--dir", "/data/browser"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_browser_that_dies_at_once_is_an_error_and_a_living_one_is_not() {
+        let wait = Duration::from_millis(300);
+        let mut dead = Command::new("false").spawn().expect("false");
+        assert!(super::ensure_still_running(&mut dead, wait).is_err());
+        let mut handed_over = Command::new("true").spawn().expect("true");
+        assert!(super::ensure_still_running(&mut handed_over, wait).is_ok());
+        let mut alive = Command::new("sleep").arg("5").spawn().expect("sleep");
+        assert!(super::ensure_still_running(&mut alive, wait).is_ok());
+        let _ = alive.kill();
+        let _ = alive.wait();
     }
 
     #[test]

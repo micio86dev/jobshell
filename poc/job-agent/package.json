@@ -8,6 +8,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@puppeteer/browsers": "3.3.2",
     "pdfjs-dist": "6.4.299",
     "zod": "4.6.7"
   },

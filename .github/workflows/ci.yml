@@ -185,6 +185,8 @@ jobs:
       - name: Test the desktop crate
         working-directory: poc/session-poc/app
         run: cargo test
+      - name: Download and start the dedicated browser with the packaged agent
+        run: node scripts/check-browser.mjs
       - name: Smoke-test the installed app (macOS)
         if: matrix.os == 'macos-latest'
         run: |
