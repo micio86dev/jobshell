@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { generateReport } from '../src/report.ts';
 import { wireLead } from '../src/leads/bootstrap.ts';
 import { askModel } from '../src/llm-call.ts';
-import { CLI_PROVIDERS, invocationFor, resolveBinary, runCli, searchDirs, type ExecLike, type ExecResult } from '../src/llm-cli.ts';
+import { CLI_PROVIDERS, invocationFor, launchPlan, resolveBinary, runCli, searchDirs, type ExecLike, type ExecResult } from '../src/llm-cli.ts';
 import { providerChoiceFromEnv } from '../src/provider-choice.ts';
 
 const ok = (stdout: string): ExecResult => ({ code: 0, stdout, stderr: '', failure: null });
@@ -21,7 +21,7 @@ const fake = (result: ExecResult | ((args: string[]) => ExecResult)): { calls: A
     },
   };
 };
-const present = { exists: () => true, home: '/home/u', pathEnv: '/usr/bin' };
+const present = { exists: () => true, home: '/home/u', pathEnv: '/usr/bin', platform: 'linux' as const };
 
 test('every program gets its prompt on stdin or in a private file, never in its arguments', async () => {
   const secret = 'PRIVATE PROMPT TEXT about Acme';
@@ -72,7 +72,7 @@ test('the program gets a small environment: its own sign-in in HOME, and none of
 });
 
 test('a missing program, a program not signed in, a limit and a hang are each a sentence that says what to do', async () => {
-  const missing = await runCli('cli-codex', 'default', 'p', { exists: () => false, home: '/h', pathEnv: '' });
+  const missing = await runCli('cli-codex', 'default', 'p', { exists: () => false, home: '/h', pathEnv: '', platform: 'linux' });
   assert.deepEqual(missing, { ok: false, reason: 'Codex is not installed (or not where the app can find it): install it and sign in to it in a terminal' });
   const signedOut = await runCli('cli-gemini', 'default', 'p', { ...present, exec: fake({ code: 41, stdout: '', stderr: 'Please set an Auth method in your settings.json', failure: null }).exec });
   assert.match(signedOut.ok ? '' : signedOut.reason, /Gemini CLI is not signed in/);
@@ -106,10 +106,10 @@ test('the private prompt file of a program that reads one is gone when the reque
 });
 
 test('the program is looked for where a desktop app does not look, including every nvm version', () => {
-  const dirs = searchDirs('/home/u', '/usr/bin', () => ['v22.1.0', 'v24.0.0']);
+  const dirs = searchDirs('/home/u', '/usr/bin', () => ['v22.1.0', 'v24.0.0'], 'linux');
   for (const dir of ['/usr/bin', '/home/u/.local/bin', '/home/u/.bun/bin', '/opt/homebrew/bin', '/home/u/.nvm/versions/node/v24.0.0/bin']) assert.ok(dirs.includes(dir), dir);
-  assert.equal(resolveBinary('cli-claude', '/home/u', '/usr/bin', (path) => path === '/home/u/.local/bin/claude'), '/home/u/.local/bin/claude');
-  assert.equal(resolveBinary('cli-gemini', '/home/u', '/usr/bin', () => false), null);
+  assert.equal(resolveBinary('cli-claude', '/home/u', '/usr/bin', (path) => path === '/home/u/.local/bin/claude', 'linux'), '/home/u/.local/bin/claude');
+  assert.equal(resolveBinary('cli-gemini', '/home/u', '/usr/bin', () => false, 'linux'), null);
 });
 
 test('askModel sends a command-line provider to its program and never makes an HTTP request', async () => {
@@ -141,4 +141,47 @@ test('the choice accepts a program without a model, and an unknown program is st
   assert.deepEqual(choice.llm, { provider: 'cli-gemini', model: 'default' });
   assert.equal(providerChoiceFromEnv({ JOBSHELL_LLM_PROVIDER: 'cli-codex', JOBSHELL_LLM_MODEL: 'o3' }).llm.model, 'o3');
   assert.throws(() => providerChoiceFromEnv({ JOBSHELL_LLM_PROVIDER: 'cli-vim' }), /unknown LLM provider/);
+});
+
+const windowsHome = 'C:\\Users\\Ada Lovelace';
+
+test('on Windows the program is found as .exe or .cmd, in PATH and where installers put it', () => {
+  const dirs = searchDirs(windowsHome, 'C:\\tools;D:\\bin', () => [], 'win32');
+  for (const dir of ['C:\\tools', 'D:\\bin', `${windowsHome}\\.local\\bin`, `${windowsHome}\\AppData\\Roaming\\npm`]) assert.ok(dirs.includes(dir), dir);
+  const shim = `${windowsHome}\\AppData\\Roaming\\npm\\codex.cmd`;
+  assert.equal(resolveBinary('cli-codex', windowsHome, '', (path) => path === shim, 'win32'), shim);
+  const exe = `${windowsHome}\\.local\\bin\\claude.exe`;
+  assert.equal(resolveBinary('cli-claude', windowsHome, '', (path) => path === exe, 'win32'), exe);
+  assert.equal(resolveBinary('cli-claude', windowsHome, '', (path) => path.endsWith('\\claude'), 'win32'), null, 'a file Windows cannot run');
+});
+
+test('a .cmd program goes through the command interpreter with every argument quoted', () => {
+  const plan = launchPlan('C:\\a b\\gemini.cmd', ['-p', 'two words'], 'win32', 'C:\\Windows\\System32\\cmd.exe');
+  assert.deepEqual(plan, { file: 'C:\\Windows\\System32\\cmd.exe', args: ['/d', '/s', '/c', '""C:\\a b\\gemini.cmd" "-p" "two words""'], verbatim: true });
+  assert.deepEqual(launchPlan('C:\\x\\claude.exe', ['a&b'], 'win32', 'cmd'), { file: 'C:\\x\\claude.exe', args: ['a&b'], verbatim: false });
+  assert.deepEqual(launchPlan('/usr/bin/claude', ['a&b'], 'linux', 'cmd'), { file: '/usr/bin/claude', args: ['a&b'], verbatim: false });
+});
+
+test('an argument the command interpreter could read as syntax never reaches it', () => {
+  for (const bad of ['a"b', 'a&b', 'a|b', 'a>b', 'a<b', 'a^b', '%PATH%', 'a!b', 'a\nb', 'trailing\\']) {
+    assert.equal(launchPlan('C:\\x\\codex.cmd', ['-m', bad], 'win32', 'cmd'), null, bad);
+  }
+});
+
+test('a refused model name on Windows is a sentence, and nothing is started', async () => {
+  const { calls, exec } = fake(ok('x'));
+  const result = await runCli('cli-codex', 'x&calc', 'p', { exists: (path) => path.endsWith('.cmd'), home: windowsHome, pathEnv: '', platform: 'win32', exec });
+  assert.deepEqual(result, { ok: false, reason: 'Codex could not be started safely: a model name or folder contains characters Windows would read as commands' });
+  assert.equal(calls.length, 0);
+});
+
+test('on Windows the program gets what it needs to find its own sign-in, and none of our keys', async () => {
+  const { calls, exec } = fake(ok('x'));
+  const baseEnv = { USERPROFILE: windowsHome, APPDATA: 'A', LOCALAPPDATA: 'L', SystemRoot: 'C:\\Windows', ComSpec: 'C:\\Windows\\System32\\cmd.exe', PATHEXT: '.EXE;.CMD', TEMP: 'T', TMP: 'T', ANTHROPIC_API_KEY: 'sk-no', JOBSHELL_KEY_ANTHROPIC: 'sk-no' };
+  await runCli('cli-claude', 'default', 'p', { exists: (path) => path.endsWith('.exe'), home: windowsHome, pathEnv: 'C:\\tools', platform: 'win32', exec, baseEnv });
+  const env = calls[0]?.env ?? {};
+  assert.equal(env['USERPROFILE'], windowsHome);
+  for (const name of ['APPDATA', 'LOCALAPPDATA', 'SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP']) assert.ok(env[name], name);
+  assert.ok(env['PATH']?.startsWith('C:\\tools;'));
+  assert.ok(!JSON.stringify(env).includes('sk-no'));
 });
