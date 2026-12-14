@@ -24,3 +24,5 @@ Branch `feature/self-contained-installers` from `develop` (git flow). Delivery: 
 - Evidence: `app/src/agent.rs` `agent_dir()` is baked from `CARGO_MANIFEST_DIR`; `tauri.conf.json` bundles no resources; `job-agent/src/secrets.ts` calls only macOS `security`; v0.4.0 `release.yml` failed on two Windows-only tests.
 - v0.4.0 stays an unpublished draft.
 - Assumption: the dedicated browser (Chrome for Testing) stays a separate, user-provided install.
+- Verification (independent): B1 Windows `\\?\` resource path, B2 Linux keys lost at reboot, B3 keys given to scripts that need none. All three fixed in one batch; a self-check now runs the agent through the app's own path resolution.
+- Known limits, not changed: the long-lived bridge keeps the keys it started with on Windows/Linux; `chrome_path()` still points at a developer checkout.

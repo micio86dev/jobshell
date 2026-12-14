@@ -419,7 +419,7 @@ fn run_script(script: &[String], on_progress: &dyn Fn(&str)) -> Result<String> {
     let env = crate::settings::load(&crate::settings_path())?.agent_env();
 
     let mut command = node_command();
-    platform::give_keys(&mut command);
+    platform::give_keys(&mut command, script.first().map(String::as_str).unwrap_or_default());
     let mut child = command
         .args(script)
         .envs(env.iter().map(|(name, value)| (name.as_str(), value.as_str())))
@@ -615,7 +615,7 @@ fn pipe_to_agent_script(
     use std::process::Stdio;
 
     let mut command = node_command();
-    platform::give_keys(&mut command);
+    platform::give_keys(&mut command, script.first().map(String::as_str).unwrap_or_default());
     let mut child = command
         .args(script)
         .envs(env.iter().map(|(name, value)| (name.as_str(), value.as_str())))
@@ -727,7 +727,7 @@ pub fn start_bridge() -> Result<Option<Child>> {
         return Ok(None);
     }
     let mut command = node_command();
-    platform::give_keys(&mut command);
+    platform::give_keys(&mut command, "src/bridge-cli.ts");
     let child = command
         .args([
             "src/bridge-cli.ts",

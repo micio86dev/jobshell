@@ -89,7 +89,7 @@ jobs:
         working-directory: poc/session-poc/ui
         run: |
           pnpm install --frozen-lockfile
-          npx vitest run
+          pnpm exec vitest run
 
   rust:
     name: rust-core (${{ matrix.os }})
@@ -170,7 +170,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev xvfb
       - name: Build the UI the desktop app embeds
         working-directory: poc/session-poc/ui
         run: |
@@ -187,7 +187,9 @@ jobs:
         run: cargo test
       - name: Smoke-test the installed app (macOS)
         if: matrix.os == 'macos-latest'
-        run: node scripts/smoke-agent.mjs poc/session-poc/app/target/release/bundle/macos/Jobshell.app/Contents/Resources/bundle
+        run: |
+          node scripts/smoke-agent.mjs poc/session-poc/app/target/release/bundle/macos/Jobshell.app/Contents/Resources/bundle
+          PATH=/usr/bin:/bin JOBSHELL_SELF_CHECK=1 poc/session-poc/app/target/release/bundle/macos/Jobshell.app/Contents/MacOS/jobshell-spike
       - name: Install and smoke-test the app (Windows)
         if: matrix.os == 'windows-latest'
         shell: pwsh
@@ -198,12 +200,14 @@ jobs:
           node scripts/smoke-agent.mjs "$dir\bundle"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $exe = Get-ChildItem "$dir\*.exe" | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1
+          # The app itself finds its bundled agent and Node: exit code 0 only if a script ran.
+          $env:JOBSHELL_SELF_CHECK = '1'
           $app = Start-Process -FilePath $exe.FullName -PassThru
-          Start-Sleep -Seconds 15
-          if ($app.HasExited) { Write-Error "the installed app exited with $($app.ExitCode)"; exit 1 }
-          Stop-Process -Id $app.Id -Force
+          if (-not $app.WaitForExit(60000)) { Stop-Process -Id $app.Id -Force; Write-Error 'the self-check did not finish'; exit 1 }
+          if ($app.ExitCode -ne 0) { Write-Error "the self-check failed with $($app.ExitCode)"; exit 1 }
       - name: Install and smoke-test the app (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get install -y ./poc/session-poc/app/target/release/bundle/deb/*.deb
           node scripts/smoke-agent.mjs "/usr/lib/Jobshell/bundle"
+          JOBSHELL_SELF_CHECK=1 xvfb-run -a /usr/bin/jobshell-spike

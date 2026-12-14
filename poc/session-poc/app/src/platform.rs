@@ -9,7 +9,20 @@ use std::sync::OnceLock;
 static RESOURCES: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn set_resource_dir(dir: PathBuf) {
-    let _ = RESOURCES.set(dir);
+    let _ = RESOURCES.set(simplified(dir));
+}
+
+/// Windows names the installed folder with the `\\?\` prefix, and Node cannot run a script from
+/// such a folder. A drive or share path means the same without it.
+pub fn simplified(path: PathBuf) -> PathBuf {
+    let Some(text) = path.to_str() else { return path };
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => path,
+    }
 }
 
 /// The user's folder: `USERPROFILE` on Windows, `HOME` elsewhere. The agent uses the same one.
@@ -57,10 +70,18 @@ pub fn handed_keys(read: &dyn Fn(&str) -> Option<String>) -> Vec<(String, String
         .collect()
 }
 
+/// The scripts that call a model or a judgment service. No other one is given a key: the rest read
+/// untrusted files and links and have no use for it.
+const KEYED_SCRIPTS: [&str; 6] = ["src/cli.ts", "src/leads/cli.ts", "src/extract-cv-cli.ts", "src/report-cli.ts", "src/tailor-cli.ts", "src/bridge-cli.ts"];
+
+pub fn needs_keys(script: &str) -> bool {
+    KEYED_SCRIPTS.contains(&script)
+}
+
 /// On macOS the agent reads the keychain itself. Elsewhere the app reads its keyring and hands the
 /// keys to the one process it starts, in memory only.
-pub fn give_keys(command: &mut Command) {
-    if cfg!(target_os = "macos") {
+pub fn give_keys(command: &mut Command, script: &str) {
+    if cfg!(target_os = "macos") || !needs_keys(script) {
         return;
     }
     let keys = handed_keys(&|account| match session_poc_core::secrets::read_secret(account) {
@@ -117,6 +138,24 @@ mod tests {
         assert_eq!(bundled_node(true, Some(&root)), None, "Windows needs node.exe");
         assert_eq!(bundled_node(false, None), None);
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn the_windows_long_path_prefix_is_dropped_from_the_installed_folder() {
+        assert_eq!(simplified(r"\\?\C:\Users\u\Jobshell".into()), PathBuf::from(r"C:\Users\u\Jobshell"));
+        assert_eq!(simplified(r"\\?\UNC\server\share".into()), PathBuf::from(r"\\server\share"));
+        assert_eq!(simplified(r"\\?\Volume{1}\x".into()), PathBuf::from(r"\\?\Volume{1}\x"));
+        assert_eq!(simplified("/usr/lib/Jobshell".into()), PathBuf::from("/usr/lib/Jobshell"));
+    }
+
+    #[test]
+    fn only_scripts_that_call_a_service_are_given_keys() {
+        for script in ["src/cli.ts", "src/leads/cli.ts", "src/extract-cv-cli.ts", "src/report-cli.ts", "src/tailor-cli.ts", "src/bridge-cli.ts"] {
+            assert!(needs_keys(script), "{script}");
+        }
+        for script in ["src/pdf-text-cli.ts", "src/portfolio-link-cli.ts", "src/validate-profile-cli.ts", "src/leads/import-cli.ts", "src/leads/strategy-cli.ts"] {
+            assert!(!needs_keys(script), "{script}");
+        }
     }
 
     #[test]

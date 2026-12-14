@@ -738,6 +738,15 @@ fn main() {
             if let Ok(resources) = app.path().resource_dir() {
                 platform::set_resource_dir(resources.join("bundle"));
             }
+            // CI starts the installed app with this set: run one offline agent script exactly as the
+            // window would, then leave with the answer as the exit code.
+            if std::env::var_os("JOBSHELL_SELF_CHECK").is_some() {
+                let outcome = agent::source_settings(&["list", "--json"]);
+                if let Err(error) = &outcome {
+                    eprintln!("self-check: {error:#}");
+                }
+                std::process::exit(i32::from(outcome.is_err()));
+            }
             // Once a minute the schedule is asked whether a search is due; it is off until the user turns it on.
             let handle = app.handle().clone();
             let pool = state.pool.clone();

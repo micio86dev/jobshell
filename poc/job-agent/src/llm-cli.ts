@@ -135,7 +135,7 @@ export const defaultExec: ExecLike = (file, args, options) =>
     // On Windows a .cmd is an interpreter with the real program under it: stopping one must stop both.
     const timer = setTimeout(() => {
       timedOut = true;
-      if (process.platform === 'win32' && child.pid !== undefined) execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, () => undefined);
+      if (process.platform === 'win32' && child.pid !== undefined) execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, env: { SystemRoot: options.env['SystemRoot'] ?? '' } }, () => undefined);
       else child.kill();
     }, options.timeoutMs);
     child.stdin?.on('error', () => undefined);
