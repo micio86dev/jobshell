@@ -158,12 +158,48 @@
     lastStatusText = text;
   }
 
+  // A server field code becomes the localized message shown under that field.
+  function fieldMessage(field, code) {
+    if (field === 'email' && code === 'invalid') return t('err.email');
+    if (field === 'consent') return t('err.consent');
+    return t('err.required');
+  }
+
+  // The form has one <p data-err> per field. Fill only the fields that failed, so a single
+  // correction never erases the message on another field.
+  function showFieldErrors(fields) {
+    var nodes = document.querySelectorAll('[data-err]');
+    for (var i = 0; i < nodes.length; i++) {
+      var name = nodes[i].getAttribute('data-err');
+      var code = fields && fields[name];
+      nodes[i].textContent = code ? fieldMessage(name, code) : '';
+      var input = document.getElementById('f-' + name);
+      if (input) {
+        if (code) input.setAttribute('aria-invalid', 'true');
+        else input.removeAttribute('aria-invalid');
+      }
+    }
+  }
+
+  // The same rules the server applies, checked locally for faster feedback. It never replaces
+  // the server check, which runs again on POST.
+  function clientFields(body) {
+    var fields = {};
+    if (body.name.trim().length < 2) fields.name = 'required';
+    if (!body.email) fields.email = 'required';
+    else if (!EMAIL_RE.test(body.email)) fields.email = 'invalid';
+    if (ROLES.indexOf(body.role) === -1) fields.role = 'required';
+    if (!body.consent) fields.consent = 'required';
+    return fields;
+  }
+
   function clearStatus() {
     var el = document.getElementById('form-status');
     el.textContent = '';
     el.removeAttribute('data-kind');
     lastStatusKind = null;
     lastStatusText = null;
+    showFieldErrors({});
   }
 
   // Collect the form fields into the JSON payload the API expects.
@@ -189,14 +225,15 @@
     event.preventDefault();
     var form = document.getElementById('join-form');
     var body = collect(form);
+    showFieldErrors({});
 
     // Client-side pre-check: the server validates too, this just gives faster feedback.
-    if (body.email && !EMAIL_RE.test(body.email)) {
-      showStatus('invalid', t('err.email'));
-      return;
-    }
-    if (!body.consent) {
-      showStatus('consent', t('err.consent'));
+    var fields = clientFields(body);
+    var names = Object.keys(fields);
+    if (names.length > 0) {
+      showFieldErrors(fields);
+      var first = names[0];
+      showStatus(first === 'consent' ? 'consent' : 'invalid', fieldMessage(first, fields[first]));
       return;
     }
 
@@ -217,6 +254,7 @@
           loadStats();
           return;
         }
+        if (result.status === 400) showFieldErrors(result.json && result.json.fields);
         showStatus(result.status >= 400 ? 'error' : 'info', messageFor(result.status, result.json));
       })
       .catch(function () {

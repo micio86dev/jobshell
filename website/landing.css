@@ -109,7 +109,12 @@ fieldset { border: 0; padding: 0; margin: 0 0 16px; }
 .consent input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--accent); }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .form-status { min-height: 1.4em; margin: 10px 0 0; font-size: 0.92rem; }
-.form-status.bad { color: var(--danger); }
+.form-status[data-kind="invalid"],
+.form-status[data-kind="consent"],
+.form-status[data-kind="error"] { color: var(--danger); }
+.form-status[data-kind="copied"] { color: var(--accent); }
+.form-status[data-kind="sending"],
+.form-status[data-kind="info"] { color: var(--muted); }
 .success { text-align: center; padding: 12px 0; }
 .success h3 { font-size: 1.5rem; }
 .success .tick { width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--cta-fg); display: grid; place-items: center; font-size: 1.6rem; margin: 0 auto 14px; }
