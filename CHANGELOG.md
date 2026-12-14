@@ -2,24 +2,12 @@
 
 All notable changes to the app are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.3.0] - 2026-11-15
-
-### Added
-- Sources page in Settings: every source with an on/off switch, grouped by what it is (companies, public feeds, own account, extension only, not available), with a search and a summary.
-- Company boards: add your own employer to Greenhouse, Lever, Recruitee or Personio, and remove it again. Employer ids are checked before they are saved.
-- Board sources: Greenhouse (16 verified boards), Lever, Recruitee and Personio, plus the public feed Himalayas. Each one is probed live before it is allowed.
-
-### Changed
-- Local data folders now use the name Jobshell: `~/.config/jobshell/agent.json`, `~/Library/Application Support/jobshell/` (agent profile, desktop data) and `~/.local/share/jobshell/evidence`. Data in the old `openjob` folders is no longer read: move it once.
-- The keychain service `dev.openjob.desktop` and the bundle identifier `dev.openjob.phase0` keep their names, so saved keys and updates still work.
-
-### Fixed
-- Greenhouse boards were never fetched: the runner did not pass the employer to the board adapter.
-- Remotive is no longer fetched: its robots.txt disallows the API path the agent reads.
-
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
 ### Added
+- jobshell.dev: the home page is now a validation landing with a waitlist and public counters; the app page moved to /app.
 - Clienti tab: the app looks for companies that may need outside engineers, researches them, scores them out of 100 with every line explained, and shows only the ones worth your time, each with its evidence, its public contacts, a next step and an outreach draft. Nothing is sent: the drafts are for you to copy.
 - Decisions on each lead: interesting, not interesting, already contacted, later, became a client. They are kept as a log, so any of them can be undone.
 - Diagnostica tab: for every search, the sources that answered or failed, the funnel, why companies were not shown, the errors and the cost. An empty result always says why.
@@ -39,6 +27,7 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 - The cost of a run is also shown per qualified lead, and opening a lead's evidence scrolls to it.
 
 ### Fixed
+- jobshell.dev: the waitlist form shows an error under each field that needs attention, and colors the form status.
 - Saving the search settings failed on a fresh install, before the first search.
 - "Forget this company" and "Delete old leads" did nothing in the desktop window: the native confirm dialog does not appear there. They now ask inside the page.
 - A search could spend 20 minutes naming companies with a subscription program: signals the free filters drop are no longer sent for naming, and the number is bounded.
@@ -51,6 +40,21 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 
 ### Needs
 - Company research, contact discovery and outreach drafting need an Anthropic key with credit (Settings, or the keychain account `anthropic`). They were run live once: 8 companies, 7 founders named with their page, 10 drafts, about US$0.15 per qualified lead.
+
+## [0.3.0] - 2026-11-15
+
+### Added
+- Sources page in Settings: every source with an on/off switch, grouped by what it is (companies, public feeds, own account, extension only, not available), with a search and a summary.
+- Company boards: add your own employer to Greenhouse, Lever, Recruitee or Personio, and remove it again. Employer ids are checked before they are saved.
+- Board sources: Greenhouse (16 verified boards), Lever, Recruitee and Personio, plus the public feed Himalayas. Each one is probed live before it is allowed.
+
+### Changed
+- Local data folders now use the name Jobshell: `~/.config/jobshell/agent.json`, `~/Library/Application Support/jobshell/` (agent profile, desktop data) and `~/.local/share/jobshell/evidence`. Data in the old `openjob` folders is no longer read: move it once.
+- The keychain service `dev.openjob.desktop` and the bundle identifier `dev.openjob.phase0` keep their names, so saved keys and updates still work.
+
+### Fixed
+- Greenhouse boards were never fetched: the runner did not pass the employer to the board adapter.
+- Remotive is no longer fetched: its robots.txt disallows the API path the agent reads.
 
 ## [0.2.1] - 2026-11-14
 
