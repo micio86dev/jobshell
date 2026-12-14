@@ -403,7 +403,7 @@ async fn lead_strategy_set(state: State<'_, Arc<AppState>>, change: String) -> R
 async fn ziprecruiter_connect(client_id: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let pair = ziprecruiter::pkce().map_err(|error| error.to_string())?;
-        let state = uuid_like();
+        let state = uuid_like().map_err(|error| error.to_string())?;
         let url = ziprecruiter::authorize_url(&client_id, &state, &pair.challenge);
 
         agent::open_in_browser(&url).map_err(|error| format!("non riesco ad aprire il browser: {error}"))?;
@@ -481,13 +481,10 @@ async fn ziprecruiter_fetch(query: String, location: Option<String>) -> Result<S
 }
 
 /// A random-enough state value for one authorization attempt.
-fn uuid_like() -> String {
+fn uuid_like() -> anyhow::Result<String> {
     let mut bytes = [0u8; 16];
-    if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
-        use std::io::Read;
-        let _ = file.read_exact(&mut bytes);
-    }
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    ziprecruiter::random_bytes(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Start the bridge if needed and open the dedicated browser with the extension loaded,
@@ -834,4 +831,15 @@ fn main() {
                 stop_sources(&sources);
             }
         });
+}
+
+#[cfg(test)]
+mod state_tests {
+    #[test]
+    fn each_sign_in_state_is_random_on_every_system() {
+        let first = super::uuid_like().expect("state");
+        assert_eq!(first.len(), 32);
+        assert_ne!(first, "0".repeat(32));
+        assert_ne!(first, super::uuid_like().expect("state"));
+    }
 }
