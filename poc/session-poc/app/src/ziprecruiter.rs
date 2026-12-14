@@ -62,7 +62,7 @@ pub fn challenge_for(verifier: &str) -> String {
 /// A fresh pair, from the OS random source.
 pub fn pkce() -> Result<Pkce> {
     let mut bytes = [0u8; 32];
-    getrandom(&mut bytes)?;
+    random_bytes(&mut bytes)?;
     let verifier = BASE64URL.encode(bytes);
     Ok(Pkce {
         challenge: challenge_for(&verifier),
@@ -70,12 +70,8 @@ pub fn pkce() -> Result<Pkce> {
     })
 }
 
-fn getrandom(buffer: &mut [u8]) -> Result<()> {
-    use std::io::Read;
-    std::fs::File::open("/dev/urandom")
-        .context("opening the system random source")?
-        .read_exact(buffer)
-        .context("reading the system random source")
+pub fn random_bytes(buffer: &mut [u8]) -> Result<()> {
+    getrandom::fill(buffer).map_err(|error| anyhow::anyhow!("reading the system random source: {error}"))
 }
 
 /// The URL the browser opens to ask the user for consent.

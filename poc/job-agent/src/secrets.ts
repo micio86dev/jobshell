@@ -1,5 +1,6 @@
 /**
- * Read-only access to the macOS keyring.
+ * Read-only access to the keys the desktop app stores in the OS keyring: `security` on macOS, the
+ * app's hand-off on Windows and Linux.
  *
  * There is deliberately no write path. The user adds a key once with
  *
@@ -65,10 +66,20 @@ const ITEM_NOT_FOUND = 44;
  * Throws only on an unexpected CLI failure, and the message names the account so
  * the user can fix it without the value ever being printed.
  */
-export const readSecret = (account: string, runner: Runner = defaultRunner): string | null => {
+export const readSecret = (
+  account: string,
+  runner: Runner = defaultRunner,
+  host: { platform: NodeJS.Platform; env: Record<string, string | undefined> } = process,
+): string | null => {
   // Only the accounts the agent declares are ever read, so a typo or a foreign name never reaches the keyring.
   if (!(ACCOUNTS as readonly string[]).includes(account)) {
     throw new Error(`secrets: "${account}" is not a declared key account`);
+  }
+  // Outside macOS there is no `security` tool: the desktop app reads its own keyring and hands the key
+  // to this process in memory. It is never written to a file or put in a process argument.
+  if (host.platform !== 'darwin' && runner === defaultRunner) {
+    const handed = host.env[`JOBSHELL_KEY_${account.toUpperCase()}`]?.trim() ?? '';
+    return handed === '' ? null : handed;
   }
   const result = runner('security', ['find-generic-password', '-s', SERVICE, '-a', account, '-w']);
   if (result.status === 0) return result.stdout.trim();

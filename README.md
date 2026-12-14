@@ -158,9 +158,9 @@ permission — including every CI runner.
 - No aggregator clients, because Adzuna, Jooble, InfoJobs and SEEK need credentials that
   were never supplied.
 - No cookie or credential extraction from any browser profile, ever.
-- No Windows or Linux build. The CI matrix is written and **never executed** — this
-  repository has no git remote.
-
+- Windows and Linux installers are built, installed and smoke-tested in CI (`installer` job in
+  `ci.yml`): the packaged agent runs and, on Windows, the app starts. Only the macOS build has been
+  used by hand.
 ## Layout
 
 | Path | What lives there |
