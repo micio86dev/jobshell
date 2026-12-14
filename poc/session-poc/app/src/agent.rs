@@ -14,6 +14,9 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::platform::{self, home_dir};
+pub use crate::platform::agent_dir;
+
 #[derive(Debug, Serialize, PartialEq)]
 pub struct SelectedView {
     pub key: String,
@@ -58,8 +61,7 @@ pub fn evidence_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("JOBSHELL_EVIDENCE_DIR") {
         return PathBuf::from(dir);
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".local/share/jobshell/evidence")
+    home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".local/share/jobshell/evidence")
 }
 
 /// The newest `run-*.json` in a directory. Timestamps are ISO-8601, so the names sort.
@@ -176,17 +178,6 @@ pub fn project_run(raw: &str, path: &str) -> Result<AgentRunView> {
     })
 }
 
-/// Where the agent package lives.
-///
-/// Baked in at compile time, because this is a development-stage app that runs the agent
-/// from the repository. A packaged build overrides it with `JOBSHELL_AGENT_DIR`.
-pub fn agent_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("JOBSHELL_AGENT_DIR") {
-        return PathBuf::from(dir);
-    }
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../job-agent")
-}
-
 /// The profile the run uses: the app's own copy, not a file the user has to place.
 pub fn profile_path() -> PathBuf {
     if let Ok(path) = std::env::var("JOBSHELL_PROFILE") {
@@ -298,35 +289,39 @@ pub fn run_with_profile(profile: &Path, dry_run: bool, on_progress: &dyn Fn(&str
 
 /// Where the command-line programs of a subscription usually live. A desktop app starts with a short
 /// PATH that has none of them, so the usual places are searched too, nvm versions included.
-pub fn program_dirs(home: &Path, path_env: &str, nvm_versions: &[String]) -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = path_env.split(':').filter(|dir| !dir.is_empty()).map(PathBuf::from).collect();
-    dirs.extend([
-        home.join(".local/bin"),
-        home.join(".bun/bin"),
-        home.join(".npm-global/bin"),
-        PathBuf::from("/opt/homebrew/bin"),
-        PathBuf::from("/usr/local/bin"),
-    ]);
-    dirs.extend(nvm_versions.iter().map(|version| home.join(".nvm/versions/node").join(version).join("bin")));
+pub fn program_dirs(home: &Path, path_env: &str, nvm_versions: &[String], windows: bool) -> Vec<PathBuf> {
+    let delimiter = if windows { ';' } else { ':' };
+    let mut dirs: Vec<PathBuf> = path_env.split(delimiter).filter(|dir| !dir.is_empty()).map(PathBuf::from).collect();
+    dirs.extend([home.join(".local/bin"), home.join(".bun/bin"), home.join(".npm-global/bin")]);
+    if windows {
+        dirs.push(home.join("AppData/Roaming/npm"));
+    } else {
+        dirs.extend([PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")]);
+        dirs.extend(nvm_versions.iter().map(|version| home.join(".nvm/versions/node").join(version).join("bin")));
+    }
     dirs
 }
 
 /// Which of the programs are installed: name to found. Only presence is read, never anything they hold.
-pub fn installed_programs(dirs: &[PathBuf], exists: &dyn Fn(&Path) -> bool) -> Vec<(String, bool)> {
+pub fn installed_programs(dirs: &[PathBuf], exists: &dyn Fn(&Path) -> bool, windows: bool) -> Vec<(String, bool)> {
+    let suffixes: &[&str] = if windows { &[".exe", ".cmd"] } else { &[""] };
     ["claude", "codex", "gemini", "opencode"]
         .iter()
-        .map(|name| ((*name).to_string(), dirs.iter().any(|dir| exists(&dir.join(name)))))
+        .map(|name| {
+            let found = dirs.iter().any(|dir| suffixes.iter().any(|suffix| exists(&dir.join(format!("{name}{suffix}")))));
+            ((*name).to_string(), found)
+        })
         .collect()
 }
 
 /// The programs found on this computer, for the settings page.
 pub fn cli_status() -> Vec<(String, bool)> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let home = home_dir().unwrap_or_default();
     let path_env = std::env::var("PATH").unwrap_or_default();
     let nvm: Vec<String> = std::fs::read_dir(home.join(".nvm/versions/node"))
         .map(|entries| entries.filter_map(|entry| entry.ok()).filter_map(|entry| entry.file_name().into_string().ok()).collect())
         .unwrap_or_default();
-    installed_programs(&program_dirs(&home, &path_env, &nvm), &|path| path.is_file())
+    installed_programs(&program_dirs(&home, &path_env, &nvm, cfg!(windows)), &|path| path.is_file(), cfg!(windows))
 }
 
 /// The arguments of one lead run: the lead script, the profile, and the flag that buys nothing.
@@ -423,10 +418,11 @@ fn run_script(script: &[String], on_progress: &dyn Fn(&str)) -> Result<String> {
     // The provider and judgment service the user chose in Settings, as names only.
     let env = crate::settings::load(&crate::settings_path())?.agent_env();
 
-    let mut child = Command::new(node_binary())
+    let mut command = node_command();
+    platform::give_keys(&mut command);
+    let mut child = command
         .args(script)
         .envs(env.iter().map(|(name, value)| (name.as_str(), value.as_str())))
-        .current_dir(&dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -492,10 +488,9 @@ pub fn source_settings(args: &[&str]) -> Result<String> {
         ["add-tenant" | "remove-tenant", source, employer] if is_source_id(source) && is_employer_id(employer) => {}
         _ => anyhow::bail!("unknown source choice"),
     }
-    let output = Command::new(node_binary())
+    let output = node_command()
         .arg("src/source-settings-cli.ts")
         .args(args)
-        .current_dir(agent_dir())
         .output()
         .context("starting the source settings command")?;
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
@@ -562,12 +557,15 @@ fn node_binary() -> PathBuf {
     if let Some(explicit) = std::env::var_os("JOBSHELL_NODE") {
         return PathBuf::from(explicit);
     }
+    if let Some(node) = platform::bundled_node(cfg!(windows), platform::resources()) {
+        return node;
+    }
     let mut candidates: Vec<PathBuf> = vec![
         PathBuf::from("/opt/homebrew/bin/node"),
         PathBuf::from("/usr/local/bin/node"),
     ];
-    if let Some(home) = std::env::var_os("HOME") {
-        let versions = PathBuf::from(home).join(".nvm/versions/node");
+    if let Some(home) = home_dir() {
+        let versions = home.join(".nvm/versions/node");
         if let Ok(entries) = std::fs::read_dir(&versions) {
             let mut installed: Vec<PathBuf> = entries
                 .flatten()
@@ -583,6 +581,14 @@ fn node_binary() -> PathBuf {
         .into_iter()
         .find(|path| path.exists())
         .unwrap_or_else(|| PathBuf::from("node"))
+}
+
+/// Node, ready to run one agent script from the agent folder, without a console window.
+fn node_command() -> Command {
+    let mut command = Command::new(node_binary());
+    command.current_dir(agent_dir());
+    platform::hide_console(&mut command);
+    command
 }
 
 /// Read the text of a PDF with the agent's PDF reader. The bytes go in on stdin.
@@ -608,9 +614,10 @@ fn pipe_to_agent_script(
     use std::io::Write;
     use std::process::Stdio;
 
-    let mut child = Command::new(node_binary())
+    let mut command = node_command();
+    platform::give_keys(&mut command);
+    let mut child = command
         .args(script)
-        .current_dir(agent_dir())
         .envs(env.iter().map(|(name, value)| (name.as_str(), value.as_str())))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -719,13 +726,14 @@ pub fn start_bridge() -> Result<Option<Child>> {
     if bridge_is_up() {
         return Ok(None);
     }
-    let child = Command::new(node_binary())
+    let mut command = node_command();
+    platform::give_keys(&mut command);
+    let child = command
         .args([
             "src/bridge-cli.ts",
             "--profile",
             &profile_path().display().to_string(),
         ])
-        .current_dir(agent_dir())
         .spawn()
         .context("starting the bridge")?;
     Ok(Some(child))
@@ -1424,7 +1432,7 @@ mod program_tests {
 
     #[test]
     fn the_usual_places_are_searched_and_every_nvm_version_with_them() {
-        let dirs = program_dirs(Path::new("/home/u"), "/usr/bin:/bin", &["v22.1.0".to_string(), "v24.0.0".to_string()]);
+        let dirs = program_dirs(Path::new("/home/u"), "/usr/bin:/bin", &["v22.1.0".to_string(), "v24.0.0".to_string()], false);
         for expected in ["/usr/bin", "/home/u/.local/bin", "/home/u/.bun/bin", "/opt/homebrew/bin", "/home/u/.nvm/versions/node/v24.0.0/bin"] {
             assert!(dirs.contains(&PathBuf::from(expected)), "{expected}");
         }
@@ -1432,10 +1440,21 @@ mod program_tests {
 
     #[test]
     fn a_program_is_found_when_one_of_the_places_holds_it() {
-        let dirs = program_dirs(Path::new("/home/u"), "", &[]);
-        let found = installed_programs(&dirs, &|path| path == Path::new("/home/u/.local/bin/claude") || path == Path::new("/opt/homebrew/bin/codex"));
+        let dirs = program_dirs(Path::new("/home/u"), "", &[], false);
+        let found = installed_programs(&dirs, &|path| path == Path::new("/home/u/.local/bin/claude") || path == Path::new("/opt/homebrew/bin/codex"), false);
         assert_eq!(found, vec![
             ("claude".to_string(), true), ("codex".to_string(), true), ("gemini".to_string(), false), ("opencode".to_string(), false),
         ]);
+    }
+
+    #[test]
+    fn windows_finds_exe_and_cmd_programs_where_its_installers_put_them() {
+        let home = Path::new("C:/Users/u");
+        let dirs = program_dirs(home, "C:/tools;D:/bin", &[], true);
+        for expected in ["C:/tools", "D:/bin", "C:/Users/u/.local/bin", "C:/Users/u/AppData/Roaming/npm"] {
+            assert!(dirs.contains(&PathBuf::from(expected)), "{expected}");
+        }
+        let found = installed_programs(&dirs, &|path| path == Path::new("C:/tools/claude.exe") || path == Path::new("D:/bin/codex.cmd") || path == Path::new("D:/bin/gemini"), true);
+        assert_eq!(found.iter().map(|(_, ok)| *ok).collect::<Vec<_>>(), vec![true, true, false, false]);
     }
 }

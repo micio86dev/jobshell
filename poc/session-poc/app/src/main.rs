@@ -5,10 +5,14 @@
 //! processes. What this binary proves is that the desktop stack builds, launches
 //! and exposes those capabilities over Tauri commands.
 
+// A released Windows build is a window, not a console program.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod agent;
 mod key_check;
 mod leads;
 mod learning;
+mod platform;
 mod settings;
 mod profile;
 mod schedule;
@@ -27,7 +31,7 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 use session_poc_core::{complete_task, default_data_dir, enqueue_task, get_task, open_database, recover_interrupted, secrets};
 use sqlx::{Pool, Sqlite};
-use tauri::State;
+use tauri::{Manager, State};
 
 struct AppState {
     pool: Pool<Sqlite>,
@@ -402,10 +406,7 @@ async fn ziprecruiter_connect(client_id: String) -> Result<String, String> {
         let state = uuid_like();
         let url = ziprecruiter::authorize_url(&client_id, &state, &pair.challenge);
 
-        std::process::Command::new("open")
-            .arg(&url)
-            .status()
-            .map_err(|error| format!("non riesco ad aprire il browser: {error}"))?;
+        agent::open_in_browser(&url).map_err(|error| format!("non riesco ad aprire il browser: {error}"))?;
 
         let code = ziprecruiter::wait_for_callback(&state, std::time::Duration::from_secs(180))
             .map_err(|error| error.to_string())?;
@@ -668,8 +669,7 @@ async fn agent_open_posting(url: String) -> Result<(), String> {
 #[tauri::command]
 async fn agent_download_cv(key: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<String> {
-        let home = std::env::var_os("HOME").context("the home folder is not set")?;
-        let downloads = std::path::PathBuf::from(home).join("Downloads");
+        let downloads = platform::home_dir().context("the home folder is not set")?.join("Downloads");
         let target = agent::copy_cv_to_downloads(&agent::cv_pdf_path(&key), &downloads, &key)?;
         Ok(target.display().to_string())
     })
@@ -734,6 +734,10 @@ fn main() {
         .manage(run_lock.clone())
         .manage(Arc::clone(&sources))
         .setup(move |app| {
+            // An installed app runs the agent and the Node it carries; a checkout build has neither.
+            if let Ok(resources) = app.path().resource_dir() {
+                platform::set_resource_dir(resources.join("bundle"));
+            }
             // Once a minute the schedule is asked whether a search is due; it is off until the user turns it on.
             let handle = app.handle().clone();
             let pool = state.pool.clone();
