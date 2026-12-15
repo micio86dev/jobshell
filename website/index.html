@@ -42,6 +42,25 @@
       </div>
     </section>
 
+    <section id="obiettivo" style="padding-top:8px">
+      <div class="wrap">
+        <div class="goal" id="goal" data-goal="100">
+          <h2 data-i18n="goal.title">Obiettivo: 100 aderenti entro il 31 dicembre 2026</h2>
+          <p class="goal-lead" data-i18n="goal.lead">Jobshell è gratuito e open source, costruito insieme da sviluppatori, creator e formatori italiani.</p>
+          <div class="goal-progress">
+            <div class="goal-track" id="goal-track" role="progressbar" aria-labelledby="goal-count" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="goal-bar" id="goal-bar"></div>
+            </div>
+            <p class="goal-numbers"><strong id="goal-count">0 su 100 aderenti</strong> <span id="goal-left"></span></p>
+          </div>
+          <ul class="goal-points">
+            <li data-i18n="goal.gov">Appartiene a tutti: nessun fondatore, nessun marchio MicioDev dentro Jobshell.</li>
+            <li data-i18n="goal.webinar">Al raggiungimento dei 100 aderenti, Alessandro terrà come MicioDev un webinar di presentazione, per decidere insieme come costruire la piattaforma.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
     <section id="contatore" style="padding-top:8px">
       <div class="wrap">
         <div class="section-head">
@@ -57,8 +76,10 @@
             <div id="count-filled" hidden>
               <h3 data-i18n="count.roles">Per ruolo</h3>
               <ul class="bars" id="count-bars"></ul>
-              <h3 data-i18n="count.latest">Ultimi aderenti</h3>
-              <ul class="latest" id="count-latest"></ul>
+              <div id="count-latest-block">
+                <h3 data-i18n="count.latest">Ultimi aderenti</h3>
+                <ul class="latest" id="count-latest"></ul>
+              </div>
             </div>
             <div class="empty" id="count-empty" hidden>
               <strong data-i18n="count.empty">Sii il primo ad aderire</strong>
@@ -181,8 +202,12 @@
           <div class="success" id="join-success" hidden>
             <div class="tick" aria-hidden="true">✓</div>
             <h3 data-i18n="ok.title">Benvenuto a bordo!</h3>
-            <p data-i18n="ok.text">Sei dei nostri. Più siamo, prima partiamo: porta con te altri sviluppatori.</p>
-            <button class="btn ghost" type="button" id="copy-link" data-i18n="ok.copy">Copia il link</button>
+            <p data-i18n="ok.text">Sei dei nostri. Invita altri sviluppatori, creator e formatori: più siamo, prima facciamo il webinar di presentazione.</p>
+            <div class="share-actions">
+              <button class="btn ghost" type="button" id="copy-link" data-i18n="ok.copy">Copia il link</button>
+              <button class="btn primary" type="button" id="share-native" data-i18n="ok.share">Condividi</button>
+            </div>
+            <p class="share-status" id="share-status" role="status"></p>
           </div>
         </div>
       </div>

@@ -12,6 +12,12 @@ const DICT = {
   'err.consent': 'Serve il tuo consenso per continuare',
   'err.generic': 'Qualcosa è andato storto. Riprova tra poco.',
   'f.sending': 'Invio in corso…',
+  'goal.progress': '{n} su {goal} aderenti',
+  'goal.left': 'ne mancano {left}',
+  'goal.reached': 'Obiettivo raggiunto',
+  'share.title': 'Jobshell',
+  'share.text': 'Entra anche tu',
+  'ok.copied': 'Link copiato',
 };
 
 function element(id) {
@@ -38,7 +44,7 @@ function element(id) {
 }
 
 // Runs the real landing.js against a small DOM stub and returns the handles a test needs.
-function mount({ post } = {}) {
+function mount({ post, search = '', stats, nav = {} } = {}) {
   const nodes = new Map();
   const get = (id) => {
     if (!nodes.has(id)) nodes.set(id, element(id));
@@ -67,12 +73,12 @@ function mount({ post } = {}) {
       if (typeof post === 'function') return post(postCalls);
       return post ?? { status: 200, json: async () => ({ ok: true }) };
     }
-    return { json: async () => ({ total: 0, byRole: {}, latest: [], demo: true }) };
+    return { json: async () => stats ?? ({ total: 0, byRole: {}, latest: [], demo: true }) };
   };
   const context = {
-    window: { JobshellI18n: { t: (key) => DICT[key] ?? key } },
+    window: { JobshellI18n: { t: (key) => DICT[key] ?? key }, location: { search, href: `https://jobshell.dev/${search}`, origin: 'https://jobshell.dev' } },
     document,
-    navigator: {},
+    navigator: nav,
     fetch,
     requestAnimationFrame() {},
     URL,
@@ -110,7 +116,7 @@ test('the client marks the consent field before sending anything', async () => {
   await page.submit({ ...validValues, consent: false });
   assert.equal(page.calls.filter((c) => c.options?.method === 'POST').length, 0);
   assert.equal(page.fieldErrors().consent, DICT['err.consent']);
-  assert.equal(page.get('form-status').getAttribute('data-kind'), 'consent');
+  assert.equal(page.get('form-status').textContent, '');
 });
 
 test('the client marks an invalid email before sending anything', async () => {
@@ -118,7 +124,7 @@ test('the client marks an invalid email before sending anything', async () => {
   await page.submit({ ...validValues, email: 'nope' });
   assert.equal(page.calls.filter((c) => c.options?.method === 'POST').length, 0);
   assert.equal(page.fieldErrors().email, DICT['err.email']);
-  assert.equal(page.get('form-status').getAttribute('data-kind'), 'invalid');
+  assert.equal(page.get('form-status').textContent, '');
 });
 
 test('the client marks a missing name and role before sending anything', async () => {
@@ -138,7 +144,7 @@ test('server field errors are shown next to the field that failed', async () => 
   assert.equal(errors.name, DICT['err.required']);
   assert.equal(errors.email, DICT['err.email']);
   assert.equal(errors.role, '');
-  assert.equal(page.get('form-status').getAttribute('data-kind'), 'error');
+  assert.equal(page.get('form-status').textContent, '');
 });
 
 test('a successful join clears the per-field errors', async () => {
@@ -170,4 +176,53 @@ test('appearing in the public counter is a separate choice, off unless ticked', 
   const on = mount();
   await on.submit({ ...validValues, publicListing: true });
   assert.equal(posted(on).publicListing, true);
+});
+
+test('the campaign source in the link is sent with the sign-up, and nothing else from the query', async () => {
+  const page = mount({ search: '?utm_source=reddit&utm_medium=post&utm_campaign=dic&ref=ana&token=secret' });
+  await page.submit(validValues);
+  const body = posted(page);
+  assert.deepEqual([body.utmSource, body.utmMedium, body.utmCampaign, body.ref], ['reddit', 'post', 'dic', 'ana']);
+  assert.ok(!JSON.stringify(body).includes('secret'));
+  const none = mount();
+  await none.submit(validValues);
+  assert.deepEqual([posted(none).utmSource, posted(none).ref], ['', '']);
+});
+
+const stats = (total, latest = []) => ({ total, byRole: { developer: total }, latest, demo: false });
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('the goal progress follows the real counter and never exceeds the bar', async () => {
+  const page = mount({ stats: stats(37) });
+  await settle();
+  assert.equal(page.get('goal-count').textContent, '37 su 100 aderenti');
+  assert.equal(page.get('goal-left').textContent, 'ne mancano 63');
+  assert.equal(page.get('goal-bar').style.width, '37%');
+  assert.equal(page.get('goal-track').getAttribute('aria-valuenow'), '37');
+  const done = mount({ stats: stats(120) });
+  await settle();
+  assert.equal(done.get('goal-bar').style.width, '100%');
+  assert.equal(done.get('goal-left').textContent, DICT['goal.reached']);
+});
+
+test('the latest members block is hidden when nobody opted in to be listed', async () => {
+  const empty = mount({ stats: stats(3, []) });
+  await settle();
+  assert.equal(empty.get('count-latest-block').hidden, true);
+  const listed = mount({ stats: stats(3, [{ initials: 'MR', role: 'developer', city: '' }]) });
+  await settle();
+  assert.equal(listed.get('count-latest-block').hidden, false);
+});
+
+test('after joining, the visitor can copy the share link or use the native share sheet', async () => {
+  const copied = [];
+  const shared = [];
+  const page = mount({ nav: { clipboard: { writeText: async (text) => { copied.push(text); } }, share: async (data) => { shared.push(data); } } });
+  assert.equal(page.get('share-native').hidden, false);
+  await page.get('copy-link').listeners.click[0]();
+  assert.deepEqual(copied, ['https://jobshell.dev/?ref=share']);
+  await page.get('share-native').listeners.click[0]();
+  assert.equal(shared[0].url, 'https://jobshell.dev/?ref=share');
+  const without = mount();
+  assert.equal(without.get('share-native').hidden, true);
 });

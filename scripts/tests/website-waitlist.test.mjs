@@ -135,7 +135,28 @@ test('D1 keeps the consent version and the listing choice with the entry', async
   const insert = bound.find((b) => b.sql.startsWith('INSERT'));
   assert.match(insert.sql, /public_listing, consent_version/);
   assert.equal(insert.args[6], 1);
-  assert.match(insert.args[7], /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(insert.args[7], /^\d{4}-\d{2}-\d{2}(\.\d+)?$/);
   const latest = bound.find((b) => /ORDER BY id DESC/.test(b.sql));
   assert.match(latest.sql, /WHERE public_listing = 1/);
+});
+
+test('the campaign source is kept, cleaned, and never returned by the public stats', async () => {
+  const ok = validate({ ...valid, utmSource: 'reddit', utmMedium: 'post', utmCampaign: 'dic-2026', ref: 'ana' });
+  assert.deepEqual([ok.value.utmSource, ok.value.utmMedium, ok.value.utmCampaign, ok.value.ref], ['reddit', 'post', 'dic-2026', 'ana']);
+  const dirty = validate({ ...valid, utmSource: '<script>x</script>', ref: 'a'.repeat(300), utmMedium: 42 });
+  assert.equal(dirty.value.utmSource, 'scriptxscript');
+  assert.equal(dirty.value.ref.length, 100);
+  assert.equal(dirty.value.utmMedium, '');
+  assert.equal(validate(valid).value.utmCampaign, '');
+  const body = await (await handleJoin(post({ ...valid, email: 'src@example.com', utmSource: 'reddit' }), {})).json();
+  assert.ok(!JSON.stringify(body).includes('reddit'));
+});
+
+test('D1 stores the source columns with the entry', async () => {
+  const bound = [];
+  const db = { prepare(sql) { return { bind(...a) { bound.push({ sql, a }); return this; }, async run() { return { meta: { changes: 1 } }; }, async first() { return { n: 1 }; }, async all() { return { results: [] }; } }; } };
+  await handleJoin(post({ ...valid, utmSource: 'reddit', utmMedium: 'post', utmCampaign: 'dic', ref: 'ana' }), { DB: db });
+  const insert = bound.find((b) => b.sql.startsWith('INSERT'));
+  assert.match(insert.sql, /consent_version, utm_source, utm_medium, utm_campaign, ref\)/);
+  assert.deepEqual(insert.a.slice(8), ['reddit', 'post', 'dic', 'ana']);
 });
