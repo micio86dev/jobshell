@@ -13,12 +13,16 @@ const MAX_BODY_BYTES = 4096;
 const LATEST_LIMIT = 5;
 
 /** The version of the consent text and privacy notice a person agreed to (kept with their entry). */
-export const CONSENT_VERSION = '2026-12-15';
+export const CONSENT_VERSION = '2026-12-15.2';
 
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 
 const clean = (value, max) =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+
+// Campaign source from the link the visitor arrived with: a short plain label, never markup.
+const source = (value) =>
+  typeof value === 'string' ? value.replace(/[^A-Za-z0-9._~:+ -]/g, '').trim().slice(0, 100) : '';
 
 /** Validates a raw payload. Returns `{ ok: true, value }` or `{ ok: false, fields }` with error codes. */
 export function validate(input) {
@@ -46,7 +50,11 @@ export function validate(input) {
   const publicListing = body.publicListing === true;
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
-  return { ok: true, value: { name, email, role, city, interests, publicListing } };
+  return { ok: true, value: {
+      name, email, role, city, interests, publicListing,
+      utmSource: source(body.utmSource), utmMedium: source(body.utmMedium),
+      utmCampaign: source(body.utmCampaign), ref: source(body.ref),
+    } };
 }
 
 /** Initials for the public list: at most two letters, never the full name. */
@@ -95,9 +103,9 @@ export function createD1Store(db) {
     async add(entry) {
       const result = await db
         .prepare(
-          'INSERT OR IGNORE INTO waitlist (name, email, role, city, interests, created_at, public_listing, consent_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)',
+          'INSERT OR IGNORE INTO waitlist (name, email, role, city, interests, created_at, public_listing, consent_version, utm_source, utm_medium, utm_campaign, ref) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)',
         )
-        .bind(entry.name, entry.email, entry.role, entry.city, JSON.stringify(entry.interests), entry.createdAt, entry.publicListing ? 1 : 0, CONSENT_VERSION)
+        .bind(entry.name, entry.email, entry.role, entry.city, JSON.stringify(entry.interests), entry.createdAt, entry.publicListing ? 1 : 0, CONSENT_VERSION, entry.utmSource ?? '', entry.utmMedium ?? '', entry.utmCampaign ?? '', entry.ref ?? '')
         .run();
       return { duplicate: (result.meta?.changes ?? 0) === 0 };
     },

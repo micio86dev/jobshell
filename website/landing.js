@@ -51,6 +51,7 @@
 
     error.hidden = true;
     demo.hidden = !stats.demo;
+    renderGoal(total);
 
     if (total > 0) {
       filled.hidden = false;
@@ -97,6 +98,8 @@
 
       // Latest sign-ups: initials, role label and city, never the email.
       var rows = stats.latest || [];
+      // Only people who opted in are listed: with none, the heading and list are hidden.
+      document.getElementById('count-latest-block').hidden = rows.length === 0;
       for (var l = 0; l < rows.length; l++) {
         var row = rows[l];
         var item = document.createElement('li');
@@ -124,6 +127,20 @@
       totalEl.textContent = '0';
       lastStats = { total: 0, byRole: {}, latest: [], demo: stats.demo };
     }
+  }
+
+  // Goal progress, from the real total only. The goal itself is the data-goal attribute.
+  function renderGoal(total) {
+    var section = document.getElementById('goal');
+    var goal = Number(section && section.getAttribute('data-goal')) || 100;
+    var shown = Math.min(total, goal);
+    document.getElementById('goal-count').textContent =
+      t('goal.progress').replace('{n}', String(total)).replace('{goal}', String(goal));
+    document.getElementById('goal-left').textContent = total >= goal
+      ? t('goal.reached')
+      : t('goal.left').replace('{left}', String(goal - total));
+    document.getElementById('goal-bar').style.width = Math.round((shown / goal) * 100) + '%';
+    document.getElementById('goal-track').setAttribute('aria-valuenow', String(shown));
   }
 
   function loadStats() {
@@ -193,6 +210,15 @@
     return fields;
   }
 
+  // Clears only the line under the submit button; field messages stay.
+  function clearStatusLine() {
+    var el = document.getElementById('form-status');
+    el.textContent = '';
+    el.removeAttribute('data-kind');
+    lastStatusKind = null;
+    lastStatusText = null;
+  }
+
   function clearStatus() {
     var el = document.getElementById('form-status');
     el.textContent = '';
@@ -200,6 +226,20 @@
     lastStatusKind = null;
     lastStatusText = null;
     showFieldErrors({});
+  }
+
+  // Only these four values are read from the link, so nothing else in the query is ever sent.
+  function campaignSource() {
+    var found = { utm_source: '', utm_medium: '', utm_campaign: '', ref: '' };
+    var query = (window.location && window.location.search || '').replace(/^\?/, '');
+    var pairs = query ? query.split('&') : [];
+    for (var i = 0; i < pairs.length; i++) {
+      var at = pairs[i].indexOf('=');
+      var key = at === -1 ? pairs[i] : pairs[i].slice(0, at);
+      if (!Object.prototype.hasOwnProperty.call(found, key) || at === -1) continue;
+      try { found[key] = decodeURIComponent(pairs[i].slice(at + 1).replace(/\+/g, ' ')).slice(0, 100); } catch (e) { /* a malformed value is dropped */ }
+    }
+    return found;
   }
 
   // Collect the form fields into the JSON payload the API expects.
@@ -211,6 +251,7 @@
     }
     var consentBox = document.getElementById('f-consent');
     var publicBox = document.getElementById('f-public');
+    var source = campaignSource();
     return {
       name: (document.getElementById('f-name') || {}).value || '',
       email: (document.getElementById('f-email') || {}).value || '',
@@ -220,6 +261,10 @@
       website: (form.querySelector('input[name="website"]') || {}).value || '',
       consent: consentBox ? consentBox.checked : false,
       publicListing: publicBox ? publicBox.checked : false,
+      utmSource: source.utm_source,
+      utmMedium: source.utm_medium,
+      utmCampaign: source.utm_campaign,
+      ref: source.ref,
     };
   }
 
@@ -233,9 +278,9 @@
     var fields = clientFields(body);
     var names = Object.keys(fields);
     if (names.length > 0) {
+      // The message under each field says what is wrong; no second, generic line under the button.
       showFieldErrors(fields);
-      var first = names[0];
-      showStatus(first === 'consent' ? 'consent' : 'invalid', fieldMessage(first, fields[first]));
+      clearStatusLine();
       return;
     }
 
@@ -256,7 +301,12 @@
           loadStats();
           return;
         }
-        if (result.status === 400) showFieldErrors(result.json && result.json.fields);
+        var failed = result.status === 400 && result.json && result.json.fields && Object.keys(result.json.fields).length > 0;
+        if (failed) {
+          showFieldErrors(result.json.fields);
+          clearStatusLine();
+          return;
+        }
         showStatus(result.status >= 400 ? 'error' : 'info', messageFor(result.status, result.json));
       })
       .catch(function () {
@@ -264,16 +314,30 @@
       });
   }
 
-  // Copy the landing link after a successful join, for sharing.
+  // The share invitation after joining. The link carries ref=share, so shared sign-ups are visible.
+  function shareUrl() {
+    var origin = (window.location && window.location.origin) || '';
+    return origin + '/?ref=share';
+  }
+
+  function setShareStatus(text) {
+    var el = document.getElementById('share-status');
+    if (el) el.textContent = text;
+  }
+
   function onCopyLink() {
-    var url = window.location.href;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url)
-        .then(function () { showStatus('copied', t('ok.copied')); })
-        .catch(function () { showStatus('error', t('err.generic')); });
-    } else {
-      showStatus('error', t('err.generic'));
+    var clip = navigator.clipboard;
+    if (clip && clip.writeText) {
+      return clip.writeText(shareUrl())
+        .then(function () { setShareStatus(t('ok.copied')); })
+        .catch(function () { setShareStatus(t('err.generic')); });
     }
+    setShareStatus(t('err.generic'));
+  }
+
+  function onShareNative() {
+    return navigator.share({ title: t('share.title'), text: t('share.text'), url: shareUrl() })
+      .catch(function () { /* the visitor closed the share sheet */ });
   }
 
   // Re-render the dynamic parts when the language changes, so role labels and
@@ -290,6 +354,11 @@
   document.getElementById('join-form').addEventListener('submit', onSubmit);
   var copyBtn = document.getElementById('copy-link');
   if (copyBtn) copyBtn.addEventListener('click', onCopyLink);
+  var shareBtn = document.getElementById('share-native');
+  if (shareBtn) {
+    shareBtn.hidden = !(navigator.share);
+    shareBtn.addEventListener('click', onShareNative);
+  }
   document.addEventListener('jobshell:lang', onLangChange);
 
   loadStats();

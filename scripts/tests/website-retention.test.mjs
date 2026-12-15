@@ -29,3 +29,12 @@ test('the consent migration applies to an existing table and keeps old entries u
   const row = db.prepare('SELECT public_listing AS l, consent_version AS v FROM waitlist').get();
   assert.deepEqual({ ...row }, { l: 0, v: 'legacy' });
 });
+
+test('the source migration adds empty columns to existing entries', () => {
+  const db = database();
+  add(db, 'before@example.com', monthsAgo(1));
+  db.exec(read('migrations/0002_consent.sql'));
+  db.exec(read('migrations/0003_source.sql'));
+  const row = db.prepare('SELECT utm_source AS s, utm_medium AS m, utm_campaign AS c, ref AS r FROM waitlist').get();
+  assert.deepEqual({ ...row }, { s: '', m: '', c: '', r: '' });
+});

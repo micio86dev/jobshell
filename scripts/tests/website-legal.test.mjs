@@ -63,3 +63,12 @@ test('the contact email is excluded from Cloudflare obfuscation so it reads with
   assert.equal(build(identity).status, 0);
   assert.ok(page('privacy.html').includes('<!--email_off--><a href="mailto:privacy@example.com">privacy@example.com</a><!--/email_off-->'));
 });
+
+test('every contact email link in the privacy page is excluded from Cloudflare obfuscation', () => {
+  assert.equal(build(identity).status, 0);
+  const html = page('privacy.html');
+  const links = html.split('href="mailto:privacy@example.com"').length - 1;
+  const guarded = html.split('<!--email_off--><a href="mailto:privacy@example.com">').length - 1;
+  assert.ok(links >= 2);
+  assert.equal(guarded, links);
+});
