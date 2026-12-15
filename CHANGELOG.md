@@ -4,6 +4,16 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-15
+
+### Added
+- Landing: goal of 100 members by 31 December 2026 with live progress from the real counter, positioning and governance text.
+- Sign-ups keep the campaign source (utm_source, utm_medium, utm_campaign, ref), described in the privacy notice.
+- After joining, a share invitation with copy link and native share where available.
+
+### Fixed
+- Landing: the latest members list is hidden when nobody opted in, and the generic error under the submit button no longer repeats the field errors.
+
 ## [0.4.4] - 2026-12-15
 
 ### Fixed
