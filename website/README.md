@@ -56,7 +56,9 @@ step.
    required (the build fails naming the missing ones); `JOBSHELL_CONTROLLER_TAX_ID` is optional
    and shown only when set. Locally they come from `.env.website` (git-ignored); in CI from the
    repository variables of the same names (`.github/workflows/site.yml`).
-   Apply `migrations/0002_consent.sql` too (separate optional public listing, consent version).
+   Apply `migrations/0002_consent.sql` too (separate optional public listing, consent version)
+   **before** deploying this version: the new code writes those columns, so sign-ups fail until
+   the migration has run (`wrangler d1 execute <db> --remote --file migrations/0002_consent.sql`).
 5. **Retention (24 months)**: `.github/workflows/waitlist-retention.yml` runs
    `scripts/sql/purge-waitlist.sql` monthly; it needs the variable `D1_DATABASE_NAME` and a
    Cloudflare token with D1 edit rights.

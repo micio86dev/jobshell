@@ -41,7 +41,8 @@ const missing = [
 if (missing.length > 0) {
   throw new Error(`the privacy notice needs ${missing.join(', ')}: set them (see website/legal.env.example)`);
 }
-if (!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(legal.email)) {
+// Plain addresses only: the value is written into HTML and into JavaScript string literals.
+if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(legal.email)) {
   throw new Error('JOBSHELL_CONTACT_EMAIL is not an email address');
 }
 

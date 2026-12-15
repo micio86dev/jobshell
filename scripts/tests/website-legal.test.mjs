@@ -51,3 +51,10 @@ test('an email that is not an address is refused', () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /not an email address/);
 });
+
+test('an address with a backslash or a quote cannot reach the generated JavaScript', () => {
+  for (const email of ['a\\b@example.com', "o'x@example.com", 'a"b@example.com', 'a&b@example.com']) {
+    const result = build({ ...identity, JOBSHELL_CONTACT_EMAIL: email });
+    assert.notEqual(result.status, 0, email);
+  }
+});
