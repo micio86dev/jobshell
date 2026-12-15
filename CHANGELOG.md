@@ -4,6 +4,11 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-15
+
+### Fixed
+- Website: the privacy contact email stays readable without JavaScript.
+
 ## [0.4.3] - 2026-12-15
 
 ### Added
