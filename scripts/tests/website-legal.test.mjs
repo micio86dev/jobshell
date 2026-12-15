@@ -58,3 +58,8 @@ test('an address with a backslash or a quote cannot reach the generated JavaScri
     assert.notEqual(result.status, 0, email);
   }
 });
+
+test('the contact email is excluded from Cloudflare obfuscation so it reads without JavaScript', () => {
+  assert.equal(build(identity).status, 0);
+  assert.ok(page('privacy.html').includes('<!--email_off--><a href="mailto:privacy@example.com">privacy@example.com</a><!--/email_off-->'));
+});
