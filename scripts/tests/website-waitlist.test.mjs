@@ -25,7 +25,7 @@ test('initials never expose the full name', () => {
 
 test('join stores, counts, and never leaks the email', async () => {
   const before = await (await handleStats({})).json();
-  const res = await handleJoin(post({ ...valid, email: `a${Date.now()}@x.it` }), {});
+  const res = await handleJoin(post({ ...valid, publicListing: true, email: `a${Date.now()}@x.it` }), {});
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.stats.total, before.total + 1);
@@ -98,4 +98,44 @@ test('memory store is isolated per instance', async () => {
   const a = createMemoryStore();
   await a.add({ name: 'A B', email: 'a@b.it', role: 'other', city: '', interests: [], createdAt: '' });
   assert.equal((await createMemoryStore().stats()).total, 0);
+});
+
+test('the public counter lists only people who opted in, and still counts everyone', async () => {
+  const env = {};
+  const private1 = await handleJoin(post({ ...valid, email: 'private@example.com', name: 'Paola Neri' }), env);
+  assert.equal(private1.status, 200);
+  const body = await (await handleJoin(post({ ...valid, email: 'public@example.com', name: 'Carlo Verdi', publicListing: true }), env)).json();
+  const listed = body.stats.latest.map((entry) => entry.initials);
+  assert.ok(listed.includes('CV'));
+  assert.ok(!listed.includes('PN'));
+  const after = await (await handleStats(env)).json();
+  assert.equal(after.total, body.stats.total);
+  assert.ok(after.total > after.latest.length);
+});
+
+test('the public listing is off unless it is exactly true', () => {
+  assert.equal(validate(valid).value.publicListing, false);
+  assert.equal(validate({ ...valid, publicListing: 'yes' }).value.publicListing, false);
+  assert.equal(validate({ ...valid, publicListing: true }).value.publicListing, true);
+});
+
+test('D1 keeps the consent version and the listing choice with the entry', async () => {
+  const bound = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...args) { bound.push({ sql, args }); return this; },
+        async run() { return { meta: { changes: 1 } }; },
+        async first() { return { n: 1 }; },
+        async all() { return { results: [] }; },
+      };
+    },
+  };
+  assert.equal((await handleJoin(post({ ...valid, publicListing: true }), { DB: db })).status, 200);
+  const insert = bound.find((b) => b.sql.startsWith('INSERT'));
+  assert.match(insert.sql, /public_listing, consent_version/);
+  assert.equal(insert.args[6], 1);
+  assert.match(insert.args[7], /^\d{4}-\d{2}-\d{2}$/);
+  const latest = bound.find((b) => /ORDER BY id DESC/.test(b.sql));
+  assert.match(latest.sql, /WHERE public_listing = 1/);
 });

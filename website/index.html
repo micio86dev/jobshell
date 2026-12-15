@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/landing.css">
 </head>
 <body>
-  <div class="top">
+  <header class="top">
     <div class="wrap">
       <a class="brand" href="/"><img src="/icon.png" alt="" width="30" height="30"> Jobshell</a>
       <nav class="nav" aria-label="Jobshell">
@@ -26,7 +26,7 @@
         <button type="button" data-lang-set="es" aria-pressed="false">ES</button>
       </div>
     </div>
-  </div>
+  </header>
 
   <main>
     <section class="hero">
@@ -168,9 +168,13 @@
             <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
             <label class="consent">
               <input type="checkbox" name="consent" id="f-consent">
-              <span data-i18n="f.consent">Accetto il trattamento dei miei dati per essere contattato sulla validazione di Jobshell e per comparire nel contatore pubblico con sole iniziali, ruolo e città. L'email non viene mai mostrata. Posso cancellarmi quando voglio.</span>
+              <span data-i18n="f.consent">Ho almeno 14 anni e acconsento al trattamento di nome, email, ruolo, città e interessi per essere contattato sulla validazione di Jobshell, come descritto nell'<a href="/privacy.html">informativa</a>. Posso revocare il consenso e cancellarmi quando voglio.</span>
             </label>
             <p class="err" data-err="consent"></p>
+            <label class="consent">
+              <input type="checkbox" name="publicListing" id="f-public">
+              <span data-i18n="f.public">Facoltativo: mostra le mie iniziali, il ruolo e la città nel contatore pubblico. Nome ed email non vengono mai mostrati.</span>
+            </label>
             <button class="btn primary" type="submit" id="f-submit" data-i18n="f.submit">Iscrivimi</button>
             <p class="form-status" id="form-status" role="status"></p>
           </form>
@@ -202,7 +206,7 @@
       <div class="row">
         <div>
           <p><strong>Jobshell</strong> · <a href="/app/" data-i18n="foot.app">App Jobshell</a> · <a href="https://github.com/micio86dev/jobshell">GitHub</a></p>
-          <p data-i18n="foot.privacy">I dati dell'iscrizione servono solo a contattarti sulla validazione e al contatore pubblico (iniziali, ruolo, città). L'email non è mai pubblica.</p>
+          <p data-i18n="foot.privacy">Dati trattati solo per contattarti sulla validazione e, se vuoi, per il contatore pubblico. Dettagli nell'<a href="/privacy.html">informativa</a>.</p>
         </div>
         <p data-i18n="foot.status">Progetto in validazione: prima contiamo quanti siamo davvero.</p>
       </div>

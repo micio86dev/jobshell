@@ -115,7 +115,8 @@ Only five project variables exist, and every one of them is optional:
 | `JOBSHELL_REAL_LOGGED_IN_SELECTOR` | same | same; both are required together |
 | `JOBSHELL_AGENT_BROWSER_BIN` | `poc/runtime-bench/src/adapters/agent-browser.ts` | defaults to the binary inside `poc/agent-browser-probe` |
 | `JOBSHELL_RUST_TOOLCHAIN` | `scripts/cargo.sh` | defaults to `1.98.1-aarch64-apple-darwin` |
-| `JOBSHELL_CONTACT_EMAIL` | `scripts/build-website.mjs` | the privacy/cancellation link in the landing FAQ points at the GitHub issues page |
+| `JOBSHELL_CONTROLLER_NAME`, `JOBSHELL_CONTROLLER_ADDRESS`, `JOBSHELL_CONTACT_EMAIL` | `scripts/build-website.mjs` | the website build fails: the privacy notice needs them (see `website/legal.env.example`) |
+| `JOBSHELL_CONTROLLER_TAX_ID` | same | optional: the tax id line is left out of the legal notice |
 
 The variables `scripts/env.sh` exports (`CARGO_TARGET_DIR`, `PLAYWRIGHT_BROWSERS_PATH`,
 `npm_config_store_dir`, `PNPM_HOME`, `TMPDIR`) are artifact placement, not configuration.

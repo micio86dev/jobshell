@@ -2132,7 +2132,7 @@ dependencies = [
 
 [[package]]
 name = "jobshell-spike"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

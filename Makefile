@@ -62,7 +62,7 @@ ui-test:
 # The landing site and its waitlist API: offline tests, then the local build, no services or keys.
 test-website:
 	node --test "scripts/tests/*.test.mjs"
-	node scripts/build-website.mjs
+	JOBSHELL_CONTROLLER_NAME="Test Controller" JOBSHELL_CONTROLLER_ADDRESS="1 Test Street, Test Town" JOBSHELL_CONTACT_EMAIL=privacy@example.com node scripts/build-website.mjs
 
 # Offline smoke: the agent, the UI and the desktop core, with no network and no API keys.
 # The live part is `make dev` followed by a manual run from the app (see docs/SMOKE.md).

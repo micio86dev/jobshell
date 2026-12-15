@@ -4,6 +4,16 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-15
+
+### Added
+- Privacy notice and legal notice on the website (Italian, English, Spanish), with the controller details read from environment variables.
+- The public counter lists only people who opt in, with a separate optional checkbox; the consent version is kept with each sign-up.
+- Sign-ups are deleted after 24 months (monthly job) and one entry can be removed on request.
+
+### Fixed
+- Website accessibility: page header landmark and contrast in the dark theme.
+
 ## [0.4.2] - 2026-12-14
 
 ### Fixed
