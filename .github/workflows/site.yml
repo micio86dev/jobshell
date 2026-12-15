@@ -23,6 +23,11 @@ jobs:
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Who runs the site (privacy notice). Repository variables, one set per environment.
+      JOBSHELL_CONTROLLER_NAME: ${{ vars.JOBSHELL_CONTROLLER_NAME }}
+      JOBSHELL_CONTROLLER_ADDRESS: ${{ vars.JOBSHELL_CONTROLLER_ADDRESS }}
+      JOBSHELL_CONTACT_EMAIL: ${{ vars.JOBSHELL_CONTACT_EMAIL }}
+      JOBSHELL_CONTROLLER_TAX_ID: ${{ vars.JOBSHELL_CONTROLLER_TAX_ID }}
     steps:
       - uses: actions/checkout@v4
         with:

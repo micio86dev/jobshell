@@ -12,6 +12,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 const MAX_BODY_BYTES = 4096;
 const LATEST_LIMIT = 5;
 
+/** The version of the consent text and privacy notice a person agreed to (kept with their entry). */
+export const CONSENT_VERSION = '2026-12-15';
+
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 
 const clean = (value, max) =>
@@ -39,9 +42,11 @@ export function validate(input) {
     : [];
 
   if (body.consent !== true) fields.consent = 'required';
+  // Appearing in the public counter is a separate, optional choice: off unless exactly true.
+  const publicListing = body.publicListing === true;
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
-  return { ok: true, value: { name, email, role, city, interests } };
+  return { ok: true, value: { name, email, role, city, interests, publicListing } };
 }
 
 /** Initials for the public list: at most two letters, never the full name. */
@@ -79,7 +84,7 @@ export function createMemoryStore() {
     async stats() {
       const byRole = {};
       for (const r of rows) byRole[r.role] = (byRole[r.role] ?? 0) + 1;
-      return { total: rows.length, byRole, latest: [...rows].reverse() };
+      return { total: rows.length, byRole, latest: [...rows].reverse().filter((r) => r.publicListing) };
     },
   };
 }
@@ -90,9 +95,9 @@ export function createD1Store(db) {
     async add(entry) {
       const result = await db
         .prepare(
-          'INSERT OR IGNORE INTO waitlist (name, email, role, city, interests, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
+          'INSERT OR IGNORE INTO waitlist (name, email, role, city, interests, created_at, public_listing, consent_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)',
         )
-        .bind(entry.name, entry.email, entry.role, entry.city, JSON.stringify(entry.interests), entry.createdAt)
+        .bind(entry.name, entry.email, entry.role, entry.city, JSON.stringify(entry.interests), entry.createdAt, entry.publicListing ? 1 : 0, CONSENT_VERSION)
         .run();
       return { duplicate: (result.meta?.changes ?? 0) === 0 };
     },
@@ -100,7 +105,7 @@ export function createD1Store(db) {
       const total = await db.prepare('SELECT COUNT(*) AS n FROM waitlist').first();
       const roles = await db.prepare('SELECT role, COUNT(*) AS n FROM waitlist GROUP BY role').all();
       const latest = await db
-        .prepare('SELECT name, role, city FROM waitlist ORDER BY id DESC LIMIT ?1')
+        .prepare('SELECT name, role, city FROM waitlist WHERE public_listing = 1 ORDER BY id DESC LIMIT ?1')
         .bind(LATEST_LIMIT)
         .all();
       const byRole = {};

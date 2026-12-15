@@ -88,6 +88,7 @@ function mount({ post } = {}) {
   const submit = async (values = {}) => {
     for (const [key, value] of Object.entries(values)) get(`f-${key}`).value = value;
     if ('consent' in values) get('f-consent').checked = values.consent;
+    get('f-public').checked = values.publicListing === true;
     await form.listeners.submit[0]({ preventDefault() {} });
     await new Promise((resolve) => setImmediate(resolve));
   };
@@ -158,4 +159,15 @@ test('the status kinds emitted by landing.js are styled by landing.css', () => {
   for (const kind of kinds) {
     assert.match(css, new RegExp(`\\.form-status\\[data-kind="${kind}"\\]`), `${kind} has no style`);
   }
+});
+
+const posted = (page) => JSON.parse(page.calls.find((c) => c.options?.method === 'POST').options.body);
+
+test('appearing in the public counter is a separate choice, off unless ticked', async () => {
+  const off = mount();
+  await off.submit(validValues);
+  assert.equal(posted(off).publicListing, false);
+  const on = mount();
+  await on.submit({ ...validValues, publicListing: true });
+  assert.equal(posted(on).publicListing, true);
 });

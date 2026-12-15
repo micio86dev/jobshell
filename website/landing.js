@@ -210,6 +210,7 @@
       if (boxes[i].checked) interests.push(boxes[i].value);
     }
     var consentBox = document.getElementById('f-consent');
+    var publicBox = document.getElementById('f-public');
     return {
       name: (document.getElementById('f-name') || {}).value || '',
       email: (document.getElementById('f-email') || {}).value || '',
@@ -218,6 +219,7 @@
       interests: interests,
       website: (form.querySelector('input[name="website"]') || {}).value || '',
       consent: consentBox ? consentBox.checked : false,
+      publicListing: publicBox ? publicBox.checked : false,
     };
   }
 
