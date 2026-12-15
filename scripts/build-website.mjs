@@ -2,6 +2,7 @@
 // Builds the download site into build/website. The app version is read from the desktop app's
 // Tauri configuration, so the site always names the version it was deployed with. The source in
 // website/ keeps the __VERSION__ placeholder and is never edited by hand for a release.
+import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,25 +21,61 @@ await rm(target, { recursive: true, force: true });
 await mkdir(dirname(target), { recursive: true });
 await cp(source, target, { recursive: true });
 
-// The privacy contact: JOBSHELL_CONTACT_EMAIL at build time, otherwise the public issue tracker.
-const contactEmail = process.env.JOBSHELL_CONTACT_EMAIL ?? '';
-const contactHref = contactEmail ? `mailto:${contactEmail}` : 'https://github.com/micio86dev/jobshell/issues';
-if (!contactEmail) console.warn('JOBSHELL_CONTACT_EMAIL is not set: the privacy contact links to the GitHub issues page.');
+// Who runs the site (GDPR art. 13 and the Spanish LSSI art. 10) comes from the environment, never
+// from the source, so staging and production can differ and a change needs no code edit.
+// A local `.env.website` file is read when it exists; variables already set win over it.
+const localEnv = process.env.JOBSHELL_ENV_FILE ?? join(root, '.env.website');
+if (existsSync(localEnv)) process.loadEnvFile(localEnv);
+
+const legal = {
+  name: (process.env.JOBSHELL_CONTROLLER_NAME ?? '').trim(),
+  address: (process.env.JOBSHELL_CONTROLLER_ADDRESS ?? '').trim(),
+  email: (process.env.JOBSHELL_CONTACT_EMAIL ?? '').trim(),
+  taxId: (process.env.JOBSHELL_CONTROLLER_TAX_ID ?? '').trim(),
+};
+const missing = [
+  ['JOBSHELL_CONTROLLER_NAME', legal.name],
+  ['JOBSHELL_CONTROLLER_ADDRESS', legal.address],
+  ['JOBSHELL_CONTACT_EMAIL', legal.email],
+].filter(([, value]) => value === '').map(([key]) => key);
+if (missing.length > 0) {
+  throw new Error(`the privacy notice needs ${missing.join(', ')}: set them (see website/legal.env.example)`);
+}
+if (!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(legal.email)) {
+  throw new Error('JOBSHELL_CONTACT_EMAIL is not an email address');
+}
+
+const escapeHtml = (value) =>
+  value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+
+const replacements = {
+  __VERSION__: version,
+  __CONTACT_HREF__: `mailto:${legal.email}`,
+  __CONTACT_EMAIL__: escapeHtml(legal.email),
+  __CONTROLLER_NAME__: escapeHtml(legal.name),
+  __CONTROLLER_ADDRESS__: escapeHtml(legal.address),
+  __CONTROLLER_TAX_ID__: escapeHtml(legal.taxId),
+};
 
 const textFiles = (await readdir(target, { recursive: true })).filter((name) => /\.(html|js|css)$/.test(name));
 let replaced = 0;
 for (const name of textFiles) {
   const path = join(target, name);
   const text = await readFile(path, 'utf8');
-  const next = text.replaceAll('__VERSION__', version).replaceAll('__CONTACT_HREF__', contactHref);
-  replaced += text.split('__VERSION__').length - 1;
+  // The tax id line exists only when a tax id is configured.
+  let next = legal.taxId === ''
+    ? text.replace(/<!--tax-id-->[\s\S]*?<!--\/tax-id-->/g, '')
+    : text.replaceAll('<!--tax-id-->', '').replaceAll('<!--/tax-id-->', '');
+  for (const [placeholder, value] of Object.entries(replacements)) {
+    replaced += next.split(placeholder).length - 1;
+    next = next.replaceAll(placeholder, () => value);
+  }
   if (next !== text) await writeFile(path, next);
 }
 
 for (const name of textFiles) {
   const built = await readFile(join(target, name), 'utf8');
-  if (built.includes('__VERSION__') || built.includes('__CONTACT_HREF__')) {
-    throw new Error(`a placeholder was left in ${name}`);
-  }
+  const left = built.match(/__[A-Z_]{4,}__/);
+  if (left) throw new Error(`a placeholder (${left[0]}) was left in ${name}`);
 }
 console.log(`website ${version}: ${replaced} placeholders in ${textFiles.length} files -> build/website`);

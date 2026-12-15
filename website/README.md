@@ -27,8 +27,8 @@ node scripts/dev-website.mjs [port]   # default port 8788
 It builds first (`scripts/build-website.mjs`), then serves `build/website/` on
 `http://localhost:<port>`: directory index files, `/app` → `/app/`, and the `/api/waitlist`
 and `/api/waitlist/stats` functions routed into the pure lib with `{}` env, so the API runs in
-demo mode. No `DB` binding, no paid service, no API key is involved. `JOBSHELL_CONTACT_EMAIL`
-is optional: unset, the privacy contact link points at the GitHub issues page.
+demo mode. No `DB` binding, no paid service, no API key is involved. The build needs the
+controller details below (a local `.env.website` file works, see `website/legal.env.example`).
 
 ## Deploying
 
@@ -50,8 +50,17 @@ step.
 2. **Rate-limiting rule**: add a Cloudflare rate-limiting rule on `/api/waitlist`. The
    in-isolate limiter in `functions/_lib/waitlist.js` is best-effort (5 hits per hour per
    isolate); the dashboard rule is the production guarantee.
-3. **Contact email**: set `JOBSHELL_CONTACT_EMAIL` so the privacy/cancellation link in the
-   landing FAQ points at a real inbox instead of the GitHub issues page.
+3. **Who runs the site** (privacy notice, GDPR art. 13 and LSSI art. 10), read at build time
+   from the environment so staging and production differ without a code change:
+   `JOBSHELL_CONTROLLER_NAME`, `JOBSHELL_CONTROLLER_ADDRESS` and `JOBSHELL_CONTACT_EMAIL` are
+   required (the build fails naming the missing ones); `JOBSHELL_CONTROLLER_TAX_ID` is optional
+   and shown only when set. Locally they come from `.env.website` (git-ignored); in CI from the
+   repository variables of the same names (`.github/workflows/site.yml`).
+   Apply `migrations/0002_consent.sql` too (separate optional public listing, consent version).
+5. **Retention (24 months)**: `.github/workflows/waitlist-retention.yml` runs
+   `scripts/sql/purge-waitlist.sql` monthly; it needs the variable `D1_DATABASE_NAME` and a
+   Cloudflare token with D1 edit rights.
+6. **A deletion request**: `scripts/waitlist-delete.sh <email>` removes one entry. Answer within one month.
 4. **No email is ever public**: `buildStats` never returns an email; the public counter shows
    only initials, role and city. The D1 stats query selects `name, role, city` only, never
    `email` (the test pins this).
@@ -59,7 +68,7 @@ step.
 ## The waitlist API
 
 - **POST `/api/waitlist`** — joins the waitlist. Validates `name` (≥2 chars), `email` (regex),
-  `role` (whitelist), `city` (optional), `interests` (whitelist + dedupe), and mandatory `consent`.
+  `role` (whitelist), `city` (optional), `interests` (whitelist + dedupe), mandatory `consent` and the optional `publicListing` (exactly `true` to appear in the public counter).
   Duplicate email → `409 { error: "duplicate" }`. Invalid fields → `400 { error: "invalid", fields }`.
   Honeypot (`website` field filled) → a normal-looking `200` success that stores nothing.
   Rate limit exceeded → `429 { error: "rate_limited" }`. Oversized body → `413 { error: "too_large" }`.
