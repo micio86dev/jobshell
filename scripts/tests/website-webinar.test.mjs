@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { resetRateLimit } from '../../functions/_lib/waitlist.js';
 import { handleWebinarGet, handleWebinarPost, createMemoryWebinarStore, createD1WebinarStore } from '../../functions/_lib/webinar.js';
 import { SLOTS } from '../../functions/_lib/webinar-slots.js';
@@ -224,4 +226,27 @@ test('the invite and final announcement link back to the form, without em dashes
   assert.ok(final.text.includes(SITE));
   assert.match(final.text, /venerdì 8 gennaio 2027/);
   for (const mail of [invite, final]) assert.doesNotMatch(mail.subject + mail.text + mail.html, /\u2014/);
+});
+
+test('the D1 store runs against the real schema: one row per email, first date kept', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../../migrations/0004_webinar.sql', import.meta.url), 'utf8'));
+  const db = {
+    prepare(sql) {
+      const statement = sqlite.prepare(sql.replace(/\?\d+/g, (p) => `$p${p.slice(1)}`));
+      let params = {};
+      return {
+        bind(...values) { params = Object.fromEntries(values.map((v, i) => [`$p${i + 1}`, v])); return this; },
+        async first() { return statement.get(params); },
+        async all() { return { results: statement.all() }; },
+      };
+    },
+  };
+  const store = createD1WebinarStore(db);
+  const entry = { email: 'a@b.it', name: '', role: 'other', slots: [FIRST], note: '' };
+  assert.deepEqual(await store.upsert({ ...entry, now: 't1' }), { created: true });
+  assert.deepEqual(await store.upsert({ ...entry, slots: [SECOND], now: 't2' }), { created: false });
+  assert.deepEqual(await store.aggregate(), { responses: 1, counts: { [SECOND]: 1 } });
+  const row = sqlite.prepare('SELECT created_at AS c, updated_at AS u FROM webinar_availability').get();
+  assert.deepEqual({ ...row }, { c: 't1', u: 't2' });
 });

@@ -86,11 +86,15 @@ export function finalEmail({ site, contact, slotId }) {
 }
 
 /** Sends one message. Returns true when Resend accepted it. */
-export async function sendEmail(env, message, { fetch = globalThis.fetch, log = console.error } = {}) {
+export async function sendEmail(env, message, { fetch = globalThis.fetch, log = console.error, idempotencyKey } = {}) {
   try {
     const res = await fetch(RESEND_URL, {
       method: 'POST',
-      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'content-type': 'application/json',
+        ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
+      },
       body: JSON.stringify({ from: env.RESEND_FROM_EMAIL, ...message }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

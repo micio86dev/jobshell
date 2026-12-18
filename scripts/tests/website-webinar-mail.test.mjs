@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { run } from '../webinar-mail.mjs';
+import { toCsv } from '../webinar-export.mjs';
+
+const env = {
+  RESEND_API_KEY: 're_x', RESEND_FROM_EMAIL: 'Jobshell <webinar@jobshell.dev>',
+  JOBSHELL_CONTACT_EMAIL: 'privacy@example.com', D1_DATABASE_NAME: 'db',
+};
+
+function harness(rows = [{ email: 'a@x.it' }, { email: 'b@x.it' }], status = 200) {
+  const sent = [];
+  const queries = [];
+  const out = [];
+  return {
+    sent, queries, out,
+    deps: {
+      query: (sql) => { queries.push(sql); return rows; },
+      fetch: async (url, init) => {
+        sent.push({ headers: init.headers, body: JSON.parse(init.body) });
+        return new Response('{}', { status });
+      },
+      log: (line) => out.push(line),
+      sleep: async () => {},
+    },
+  };
+}
+
+test('without --send nothing is sent: it only counts the adherents and previews', async () => {
+  const h = harness();
+  await run(['--template', 'invite'], env, h.deps);
+  assert.equal(h.sent.length, 0);
+  assert.deepEqual(h.queries, ['SELECT email FROM waitlist ORDER BY id']);
+  assert.match(h.out.join('\n'), /DRY RUN.*2 recipient/);
+  assert.match(h.out.join('\n'), /Scegli quando puoi partecipare/);
+  assert.doesNotMatch(h.out.join('\n'), /a@x\.it/);
+});
+
+test('--send writes to each adherent separately, with unsubscribe and an idempotency key', async () => {
+  const h = harness();
+  await run(['--template', 'invite', '--send'], env, h.deps);
+  assert.deepEqual(h.sent.map((m) => m.body.to), [['a@x.it'], ['b@x.it']]);
+  assert.match(h.sent[0].body.headers['List-Unsubscribe'], /^<mailto:privacy@example\.com/);
+  const keys = h.sent.map((m) => m.headers['idempotency-key']);
+  assert.equal(new Set(keys).size, 2);
+  assert.ok(keys.every((k) => k.startsWith('webinar-invite/') && !k.includes('@')));
+});
+
+test('--to sends only to the test address and reads no adherent', async () => {
+  const h = harness();
+  await run(['--template', 'invite', '--to', 'me@x.it', '--send'], env, h.deps);
+  assert.deepEqual(h.sent.map((m) => m.body.to), [['me@x.it']]);
+  assert.equal(h.queries.length, 0);
+});
+
+test('the final announcement needs a known slot', async () => {
+  const h = harness();
+  await assert.rejects(run(['--template', 'final', '--send'], env, h.deps), /--slot/);
+  assert.equal(h.sent.length, 0);
+  await run(['--template', 'final', '--slot', '2027-01-12-19', '--send'], env, h.deps);
+  assert.match(h.sent[0].body.text, /martedì 12 gennaio 2027, dalle 19:00/);
+});
+
+test('bad arguments and missing settings stop before anything is sent', async () => {
+  const h = harness();
+  await assert.rejects(run([], env, h.deps), /--template/);
+  await assert.rejects(run(['--template', 'invite', '--sendd'], env, h.deps), /unknown/);
+  await assert.rejects(run(['--template', 'invite', '--to', '--send'], env, h.deps), /--to/);
+  await assert.rejects(run(['--template', 'invite', '--send'], { ...env, RESEND_API_KEY: '' }, h.deps), /RESEND_API_KEY/);
+  assert.equal(h.sent.length, 0);
+});
+
+test('failed sends are reported', async () => {
+  const h = harness(undefined, 500);
+  await assert.rejects(run(['--template', 'invite', '--send'], env, h.deps), /2 of 2/);
+});
+
+test('the export is a CSV that a spreadsheet cannot execute', () => {
+  const csv = toCsv([{ email: 'a@x.it', name: '=HYPERLINK("x")', role: 'other', slots: '["s1","s2"]', note: 'a "b", c', consent_at: 't', created_at: 't', updated_at: 't' }]);
+  const [head, row] = csv.trim().split('\n');
+  assert.equal(head, 'email,name,role,slots,note,consent_at,created_at,updated_at');
+  assert.equal(row, 'a@x.it,"\'=HYPERLINK(""x"")",other,s1 s2,"a ""b"", c",t,t,t');
+});
