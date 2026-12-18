@@ -17,15 +17,19 @@ Branch: `feature/webinar-availability` · Delivery: ask-on-risk · Tests: `make 
 
 ## Tasks
 
-- [ ] T1 lib, API, migration, tests (S1-S3, S5, S6) · inline
-- [ ] T2 email module and tests (S7, S8) · inline
-- [ ] T3 landing section, JS, CSS, i18n, UI tests (S1, S4, S5, S8) · inline
-- [ ] T4 scripts, retention, deletion (S6, S7) · inline, independent verifier (bulk email, high risk item 1)
-- [ ] T5 privacy, docs, env example, CHANGELOG, DNS check (S9) · inline
-- [ ] T6 full checks and browser check
+- [x] T1 lib, API, migration, tests (S1-S3, S5, S6) · inline · 4f4228e
+- [x] T2 email module and tests (S7, S8) · inline · fb941a4
+- [x] T3 landing section, JS, CSS, i18n, UI tests (S1, S4, S5, S8) · inline · 4762e0e
+- [x] T4 scripts, retention, deletion (S6, S7) · inline · f0691c7, 5154963 · independent verifier PASS after one correction
+- [x] T5 privacy, docs, env example, CHANGELOG, DNS check (S9) · inline · 430fbfd
+- [x] T6 full checks and browser check · site tests 75/75, build and eslint pass; desktop (Chrome) and 390px (Playwright) checked
 
 ## Log
 
 - L1 (2026-12-18): maintainer request "Build the Jobshell first webinar availability feature. Keep it minimal, production ready, and consistent with the existing jobshell.dev stack and design. Do not redesign the landing page." (specs above quote it).
 - L2 (2026-12-18): slot weekdays in the request did not match the dates; maintainer chose "Keep dates".
 - L3 (2026-12-18): plan approved.
+- L4 (2026-12-18): maintainer asked why the form asks the role again. Proposed: optional role, filled server-side from the waitlist when the email matches. Awaiting answer.
+- L5 (2026-12-18): read-only dig: jobshell.dev uses Cloudflare DNS; no Resend DKIM, `send` or DMARC records found. No DNS change made.
+- L6 (2026-12-18): verifier blocker: a mail re-run after 24h duplicated sends. Fixed with a local hash ledger and stop on 429.
+- L7 (2026-12-18): the first pre-commit review of T3 failed (output truncated, findings lost); the rerun passed. Not live tested: Resend sending, remote D1.
