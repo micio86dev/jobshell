@@ -1,5 +1,5 @@
 // Interface language for the Jobshell website: English, Italian and Spanish, like the app.
-// The language comes from the browser languages, in order of preference; English when none matches.
+// The language comes from the browser languages, in order of preference; Italian when none matches.
 // The page is readable in English without this script: the HTML carries the English text.
 (function () {
   var SUPPORTED = ["en", "it", "es"];
@@ -170,29 +170,16 @@
   });
 
   var root = document.documentElement;
-  var STORAGE_KEY = "jobshell.lang";
 
-  function stored() {
-    try {
-      var value = window.localStorage.getItem(STORAGE_KEY);
-      return SUPPORTED.indexOf(value) !== -1 ? value : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  // Order: the visitor's explicit choice, then the browser languages, then the page default
-  // (data-default-lang on <html>, English when absent).
+  // The first browser language the site speaks, else Italian: the portal is Italian for now, and
+  // there is no switcher, so no choice is stored.
   function pickLanguage() {
-    var chosen = stored();
-    if (chosen) return chosen;
-    var tags = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || "en"];
+    var tags = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || "it"];
     for (var i = 0; i < tags.length; i++) {
       var code = String(tags[i]).slice(0, 2).toLowerCase();
       if (SUPPORTED.indexOf(code) !== -1) return code;
     }
-    var fallback = root.getAttribute("data-default-lang");
-    return SUPPORTED.indexOf(fallback) !== -1 ? fallback : "en";
+    return "it";
   }
 
   var lang = pickLanguage();
@@ -231,25 +218,14 @@
       });
     }
 
-    var buttons = document.querySelectorAll("[data-lang-set]");
-    for (var b = 0; b < buttons.length; b++) {
-      var active = buttons[b].getAttribute("data-lang-set") === lang;
-      buttons[b].setAttribute("aria-pressed", active ? "true" : "false");
-    }
   }
 
   function setLanguage(code) {
     if (SUPPORTED.indexOf(code) === -1) return;
     lang = code;
-    try { window.localStorage.setItem(STORAGE_KEY, code); } catch (e) { /* private mode: the choice just is not remembered */ }
     apply();
     document.dispatchEvent(new CustomEvent("jobshell:lang", { detail: { lang: code } }));
   }
-
-  document.addEventListener("click", function (event) {
-    var target = event.target.closest ? event.target.closest("[data-lang-set]") : null;
-    if (target) setLanguage(target.getAttribute("data-lang-set"));
-  });
 
   window.JobshellI18n = { t: t, lang: function () { return lang; }, set: setLanguage };
   apply();
