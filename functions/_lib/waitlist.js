@@ -8,16 +8,16 @@
 export const ROLES = ['creator', 'developer', 'seeker', 'freelance', 'senior', 'other'];
 export const INTERESTS = ['ai', 'webinar', 'events', 'work', 'training', 'discord'];
 
-const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-const MAX_BODY_BYTES = 4096;
+export const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+export const MAX_BODY_BYTES = 4096;
 const LATEST_LIMIT = 5;
 
 /** The version of the consent text and privacy notice a person agreed to (kept with their entry). */
-export const CONSENT_VERSION = '2026-12-15.2';
+export const CONSENT_VERSION = '2026-12-18.1';
 
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 
-const clean = (value, max) =>
+export const clean = (value, max) =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
 // Campaign source from the link the visitor arrived with: a short plain label, never markup.
@@ -89,6 +89,9 @@ export function createMemoryStore() {
       rows.push({ ...entry, id: rows.length + 1 });
       return { duplicate: false };
     },
+    async roleFor(email) {
+      return rows.find((r) => r.email === email)?.role ?? '';
+    },
     async stats() {
       const byRole = {};
       for (const r of rows) byRole[r.role] = (byRole[r.role] ?? 0) + 1;
@@ -108,6 +111,10 @@ export function createD1Store(db) {
         .bind(entry.name, entry.email, entry.role, entry.city, JSON.stringify(entry.interests), entry.createdAt, entry.publicListing ? 1 : 0, CONSENT_VERSION, entry.utmSource ?? '', entry.utmMedium ?? '', entry.utmCampaign ?? '', entry.ref ?? '')
         .run();
       return { duplicate: (result.meta?.changes ?? 0) === 0 };
+    },
+    async roleFor(email) {
+      const row = await db.prepare('SELECT role FROM waitlist WHERE email = ?1').bind(email).first();
+      return row?.role ?? '';
     },
     async stats() {
       const total = await db.prepare('SELECT COUNT(*) AS n FROM waitlist').first();
@@ -149,14 +156,14 @@ export function resetRateLimit() {
   hits.clear();
 }
 
-const json = (status, body) =>
+export const json = (status, body) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 
 // A malformed Origin (sandboxed iframes send the literal "null") is refused, never a 500.
-function sameHost(origin, url) {
+export function sameHost(origin, url) {
   try {
     return new URL(origin).host === new URL(url).host;
   } catch {

@@ -9,6 +9,8 @@ Static site on Cloudflare Pages (project `jobshell`) plus two Pages Functions fo
 | `/install-macos.html` | macOS install guide (unchanged, now links back to `/app/`) |
 | `POST /api/waitlist` | Sign-up |
 | `GET /api/waitlist/stats` | Public counter: total, per role, latest 5 as initials + role + city |
+| `GET /api/webinar` | Whether the webinar form is open and the counts per time range |
+| `POST /api/webinar` | Save or update one person's availability |
 
 ## Run locally (demo mode, no services, no keys)
 
@@ -41,3 +43,41 @@ Without a D1 binding the API keeps sign-ups in memory: nothing is persisted and 
 6. Have the privacy text reviewed (controller identity, retention, legal basis) before collecting real data.
 
 The CSP in `website/_headers` already allows what the landing needs (same-origin scripts, styles and `fetch`).
+
+## First webinar availability
+
+- **Activation**: automatic. The form (`/#disponibilita-webinar`) opens when the waitlist total reaches 100, read from the waitlist table itself. There is no override; before that the landing is unchanged and `POST /api/webinar` answers `403 closed`.
+- **Members only**: the email must be on the waitlist, else `403 not_member` and a link to join. After joining on the page, the form opens with that email set and locked. Name and role are not asked again; the export and the admin email read them from the waitlist.
+- **Options**: edit `functions/_lib/webinar-slots.js`. Times are Italian wall-clock times (`Europe/Rome`).
+- **Data**: table `webinar_availability` (`migrations/0004_webinar.sql`), one row per email. A second answer from the same email replaces the first. There is no proof of email ownership, so anyone who knows an address can change its answer.
+- **Public output**: totals and counts per slot only.
+- **Emails**: confirmation to the participant and notification to `JOBSHELL_ADMIN_EMAIL`. Without Resend settings, or when Resend fails, the answer is still saved.
+- **Variables**: see `website/webinar.env.example`.
+
+### Going online
+
+1. `wrangler d1 execute <db> --remote --file migrations/0004_webinar.sql`, **before** deploying. The retention job and `waitlist-delete.sh` need this table too.
+2. Set the Pages secrets listed in `website/webinar.env.example`.
+3. Add a Cloudflare rate-limiting rule on `POST /api/webinar` (the in-code limit is per isolate).
+4. Sign Resend's data processing agreement and have the privacy text reviewed.
+
+### Resend domain
+
+In the Resend dashboard: Domains, Add domain, `jobshell.dev`. Copy every record Resend shows (DKIM, SPF and return-path MX/TXT, optionally DMARC) into Cloudflare, DNS for `jobshell.dev`, exactly as shown and with the proxy off, then press Verify. The values are specific to the account, so they are not repeated here.
+
+### Maintainer scripts
+
+```sh
+node scripts/webinar-mail.mjs --template invite                        # dry run
+node scripts/webinar-mail.mjs --template invite --to you@example.com --send   # one test
+node scripts/webinar-mail.mjs --template invite --send                 # every waitlist entry
+node scripts/webinar-mail.mjs --template final --slot 2027-01-12-19 --send
+node scripts/webinar-export.mjs > answers.csv                          # personal data: delete after use
+```
+
+The mail script records each delivery as a hash in `.webinar-sent.log` (git-ignored). If it stops on a
+failure or a Resend quota, run the same command again from the same checkout: only the people not
+reached yet are written to. Do not delete the file while a campaign is incomplete.
+
+Preview locally: `node scripts/dev-website.mjs --seed-adherents 100`.
+
