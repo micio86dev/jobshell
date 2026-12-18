@@ -191,7 +191,49 @@
     card.scrollIntoView({ block: 'start' });
     card.classList.add('flash');
     setTimeout(function () { card.classList.remove('flash'); }, 2000);
-    byId('w-email').focus({ preventScroll: true });
+    firstField().focus({ preventScroll: true });
+  }
+
+  // With the email already set, the first thing left to do is picking a slot.
+  function firstField() {
+    var email = byId('w-email');
+    if (!email.readOnly) return email;
+    for (var id in boxes) return boxes[id];
+    return email;
+  }
+
+  // Someone just joined (or was already listed): no retyping, and no way to change the address
+  // into one that would be refused. The address stays in this page only.
+  function onJoined(event) {
+    load(function () {
+      var email = byId('w-email');
+      email.value = event.detail.email;
+      email.readOnly = true;
+      showErrors({});
+      setStatus('info', '');
+      byId('w-join-link').hidden = true;
+      byId('w-welcome').hidden = false;
+      byId('w-email-join').hidden = true;
+      byId('webinar-success').hidden = true;
+      byId('webinar-form').hidden = false;
+      goToForm();
+    });
+  }
+
+  // Shows the section once the API says it is open; this sign-up may be the one that opens it.
+  function load(then) {
+    fetch(API)
+      .then(function (res) { return res.json(); })
+      .then(function (state) {
+        if (!state.open) return;
+        aggregate = state;
+        renderSlots();
+        renderResults();
+        byId('disponibilita-webinar').hidden = false;
+        byId('webinar-cta').hidden = false;
+        then();
+      })
+      .catch(function () { /* no API: the page stays as it is before the threshold */ });
   }
 
   function onLangChange() {
@@ -209,16 +251,7 @@
   window.addEventListener('hashchange', function () { if (window.location.hash === HASH) goToForm(); });
   document.addEventListener('jobshell:lang', onLangChange);
 
-  fetch(API)
-    .then(function (res) { return res.json(); })
-    .then(function (state) {
-      if (!state.open) return;
-      aggregate = state;
-      renderSlots();
-      renderResults();
-      byId('disponibilita-webinar').hidden = false;
-      byId('webinar-cta').hidden = false;
-      if (window.location.hash === HASH) goToForm();
-    })
-    .catch(function () { /* no API: the page stays as it is before the threshold */ });
+  document.addEventListener('jobshell:joined', onJoined);
+
+  load(function () { if (window.location.hash === HASH) goToForm(); });
 })();

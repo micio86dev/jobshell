@@ -43,17 +43,19 @@ async function mount({ open = true, hash = '', post } = {}) {
   for (const id of ['disponibilita-webinar', 'webinar-cta', 'webinar-success']) get(id).hidden = true;
   const calls = [];
   const listeners = {};
+  const documentListeners = {};
+  const state = { open };
   const context = {
     window: {
       JobshellI18n: { t: (key) => key, lang: () => 'it' },
       location: { hash },
       addEventListener(t, h) { listeners[t] = h; },
     },
-    document: { getElementById: get, createElement: element, addEventListener() {} },
+    document: { getElementById: get, createElement: element, addEventListener(t, h) { documentListeners[t] = h; } },
     fetch: async (url, options) => {
       calls.push({ url, options });
       if (options?.method === 'POST') return post;
-      return { ok: true, json: async () => (open ? { open, adherents: 100, ...view() } : { open, adherents: 99 }) };
+      return { ok: true, json: async () => (state.open ? { open: true, adherents: 100, ...view() } : { open: false, adherents: 99 }) };
     },
     setTimeout() {},
     Intl, Date, JSON, Number, String, Math,
@@ -70,7 +72,11 @@ async function mount({ open = true, hash = '', post } = {}) {
     get('w-consent').checked = true;
     boxes()[0].checked = true;
   };
-  return { get, boxes, submit, fill, calls, context, listeners };
+  const join = async (email) => {
+    documentListeners['jobshell:joined']({ detail: { email } });
+    await settle();
+  };
+  return { get, boxes, submit, fill, calls, context, listeners, state, join };
 }
 
 const posts = (page) => page.calls.filter((c) => c.options?.method === 'POST');
@@ -157,4 +163,34 @@ test('an email that has not joined is sent to the sign-up form', async () => {
   const html = await read('index.html');
   assert.match(html, /id="w-join-link" href="#aderisci"[^>]*hidden/);
   assert.doesNotMatch(html, /id="w-(role|name)"/);
+});
+
+test('right after joining, the form opens with that email already set and locked', async () => {
+  // This sign-up is the one that reaches the threshold.
+  const page = await mount({ open: false });
+  page.state.open = true;
+  await page.join('a@b.it');
+  assert.equal(page.get('disponibilita-webinar').hidden, false);
+  assert.equal(page.get('webinar-cta').hidden, false);
+  assert.equal(page.get('w-email').value, 'a@b.it');
+  assert.equal(page.get('w-email').readOnly, true);
+  assert.equal(page.get('w-welcome').hidden, false);
+  assert.equal(page.get('w-email-join').hidden, true);
+  assert.equal(page.get('webinar-card').scrolled, 1);
+  assert.equal(page.boxes()[0].focused, 1);
+  assert.equal(page.get('w-email').focused, 0);
+});
+
+test('joining below the threshold opens nothing', async () => {
+  const page = await mount({ open: false });
+  await page.join('a@b.it');
+  assert.equal(page.get('disponibilita-webinar').hidden, true);
+  assert.notEqual(page.get('w-email').readOnly, true);
+});
+
+test('the form says which email to use and links to the sign-up for the others', async () => {
+  const html = await read('index.html');
+  const field = html.slice(html.indexOf('id="webinar-form"'), html.indexOf('id="w-slots"'));
+  assert.match(field, /stessa email con cui hai aderito/);
+  assert.match(field, /href="#aderisci"/);
 });

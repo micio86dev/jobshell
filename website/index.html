@@ -46,10 +46,12 @@
         </div>
         <div class="webinar-layout">
           <div class="form-card" id="webinar-card">
+            <p class="welcome" id="w-welcome" role="status" data-i18n="w.welcome" hidden>Benvenuto a bordo! Ora segna quando puoi partecipare.</p>
             <form id="webinar-form" class="webinar-form" novalidate autocomplete="on">
               <div class="field">
                 <label for="w-email" data-i18n="w.email">Email</label>
                 <input id="w-email" type="email" autocomplete="email" maxlength="254" required>
+                <p class="help"><span data-i18n="w.email.help">Usa la stessa email con cui hai aderito.</span> <span id="w-email-join"><span data-i18n="w.email.join">Non hai ancora aderito?</span> <a href="#aderisci" data-i18n="w.join">Aderisci a Jobshell</a></span></p>
                 <p class="err" id="w-err-email"></p>
               </div>
               <fieldset>

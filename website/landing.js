@@ -293,6 +293,10 @@
     })
       .then(function (res) { return res.json().then(function (json) { return { status: res.status, json: json }; }); })
       .then(function (result) {
+        // Joined now, or already on the list: the webinar form can open for this address.
+        if (result.status === 200 || result.status === 409) {
+          document.dispatchEvent(new CustomEvent('jobshell:joined', { detail: { email: body.email.trim().toLowerCase() } }));
+        }
         if (result.status === 200) {
           // Success: hide the form, show the welcome panel, refresh the counter.
           document.getElementById('join-form').hidden = true;

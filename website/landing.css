@@ -174,3 +174,5 @@ footer p { margin: 0 0 8px; }
 .result.top-slot .result-name, .result.top-slot .n { font-weight: 700; color: var(--fg); }
 @media (max-width: 720px) { .webinar-form .btn[type="submit"] { position: sticky; bottom: 12px; width: 100%; z-index: 2; } }
 @media (prefers-reduced-motion: reduce) { #webinar-card.flash { animation: none; box-shadow: 0 0 0 3px var(--accent); } }
+input[readonly] { color: var(--muted); border-style: dashed; cursor: default; }
+.welcome { font-weight: 600; color: var(--accent); }
