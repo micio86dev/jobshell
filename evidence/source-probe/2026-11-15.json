@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-15T15:57:17.760Z",
+  "generated_at": "2026-11-15T18:47:03.022Z",
   "method": "read-only GET, self-identifying user agent, one request every 1200 ms, robots.txt read first per origin; a URL refused by robots.txt is not requested; no credential, no cookie, no browser",
   "user_agent": "jobshell-job-agent/0.1 (read-only source probe)",
   "per_source": [
@@ -42,7 +42,7 @@
     {
       "source": "greenhouse",
       "targets": 16,
-      "postings": 3825,
+      "postings": 3822,
       "verdicts": [
         "ok"
       ],
@@ -222,13 +222,13 @@
       "url": "https://www.arbeitnow.com/api/job-board-api",
       "robots_status": 200,
       "status": 200,
-      "bytes": 2494490,
+      "bytes": 2486583,
       "challenge": "none",
       "postings": 300,
       "sample_titles": [
-        "Customer Success Manager (m/w/d)",
-        "Google Ads Media Buyer (m/w/d) | 100 % Remote | Hohes Fixgehalt + Provision",
-        "(Senior) GenAI Engineer"
+        "Werkstudent Video Content Creation – Social Media (m/w/d)",
+        "Projektleiter (m/w/d) Energie- und Gebäudetechnik",
+        "Kaufmännische Sachbearbeiterin (m/w/d)"
       ],
       "error": null,
       "robots_allowed": true,
@@ -582,9 +582,9 @@
       "url": "https://boards-api.greenhouse.io/v1/boards/celonis/jobs?content=true",
       "robots_status": 200,
       "status": 200,
-      "bytes": 4805512,
+      "bytes": 4757320,
       "challenge": "none",
-      "postings": 265,
+      "postings": 262,
       "sample_titles": [
         "Account Executive - Energy",
         "Account Executive - Federal",
@@ -762,7 +762,7 @@
       "url": "https://boards-api.greenhouse.io/v1/boards/stripe/jobs?content=true",
       "robots_status": 200,
       "status": 200,
-      "bytes": 6133574,
+      "bytes": 6133588,
       "challenge": "none",
       "postings": 785,
       "sample_titles": [
@@ -798,13 +798,13 @@
       "url": "https://himalayas.app/jobs/api?limit=100",
       "robots_status": 200,
       "status": 200,
-      "bytes": 146388,
+      "bytes": 135601,
       "challenge": "none",
       "postings": 20,
       "sample_titles": [
-        "| Technical Support Agents Level A+ / Tier 1",
-        "Remote Part-Time Executive Assistant",
-        "Manager, Enterprise Engineering Solutions (EES)"
+        "Web Designer",
+        "Senior Product Manager - Core Financials",
+        "Recruiter"
       ],
       "error": null,
       "robots_allowed": true,
@@ -922,7 +922,7 @@
       "url": "https://hn.algolia.com/api/v1/search?query=who%20is%20hiring&tags=comment",
       "robots_status": 404,
       "status": 200,
-      "bytes": 43078,
+      "bytes": 43084,
       "challenge": "none",
       "postings": 20,
       "sample_titles": [
@@ -958,13 +958,13 @@
       "url": "https://jobicy.com/api/v2/remote-jobs?count=50",
       "robots_status": 200,
       "status": 200,
-      "bytes": 505414,
+      "bytes": 461692,
       "challenge": "none",
       "postings": 50,
       "sample_titles": [
-        "Partner Operations Specialist (Remote Eligible - Costa Rica)",
-        "Software Engineering Manager, Mobile Products",
-        "Enterprise Account Executive"
+        "Senior Account Executive, New Logo",
+        "Senior Account Executive, New Logo (France)",
+        "Senior Platform Architect - UK"
       ],
       "error": null,
       "robots_allowed": true,
@@ -1101,7 +1101,7 @@
       "url": "https://jobsearch.api.jobtechdev.se/search?q=utvecklare&limit=100",
       "robots_status": 404,
       "status": 200,
-      "bytes": 1209057,
+      "bytes": 1208992,
       "challenge": "none",
       "postings": 100,
       "sample_titles": [
