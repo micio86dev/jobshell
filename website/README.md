@@ -99,3 +99,8 @@ The landing is translated in Italian (default), English and Spanish. `website/i1
 the dictionaries from `window.JOBSHELL_I18N_EXTRA` (registered by `website/i18n-extra.js`), and
 `website/landing.js` re-renders the dynamic parts (role labels, status messages) on the
 `jobshell:lang` event so the counter and form stay translated when the language changes.
+
+## Webinar availability
+
+`GET`/`POST /api/webinar`, form logic in `website/webinar.js`, server in `functions/_lib/webinar*.js`.
+Operation, variables, Resend setup and maintainer scripts: [`docs/website.md`](../docs/website.md#first-webinar-availability).

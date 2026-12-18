@@ -4,6 +4,10 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 
 ## [Unreleased]
 
+### Added
+- Landing: once the waitlist reaches 100 members, a form collects availability for the first webinar (Italian time) and shows the counts per time range, never personal data.
+- Webinar confirmation and admin emails through Resend, plus maintainer scripts for the invite, the final date and a CSV export. Privacy notice updated to version 2026-12-18.1.
+
 ## [0.4.5] - 2026-12-15
 
 ### Added
