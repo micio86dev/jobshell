@@ -42,7 +42,7 @@
       <div class="wrap">
         <div class="section-head">
           <h2 data-i18n="w.title">Primo webinar: quando puoi partecipare?</h2>
-          <p data-i18n="w.lead">Siamo arrivati a 100 aderenti. Alessandro, come MicioDev, terrà il primo webinar: segna tutte le fasce che ti vanno bene, sceglierà quella più richiesta. La data non è ancora decisa.</p>
+          <p data-i18n="w.lead">Siamo arrivati a 100 aderenti. Alessandro, come MicioDev, terrà il primo webinar: usa l'email con cui hai aderito e segna tutte le fasce che ti vanno bene, sceglierà quella più richiesta. La data non è ancora decisa.</p>
         </div>
         <div class="webinar-layout">
           <div class="form-card" id="webinar-card">
@@ -52,23 +52,6 @@
                 <input id="w-email" type="email" autocomplete="email" maxlength="254" required>
                 <p class="err" id="w-err-email"></p>
               </div>
-              <div class="field">
-                <label for="w-role" data-i18n="w.role">Ruolo</label>
-                <select id="w-role" required>
-                  <option value="" data-i18n="w.role.ph">Scegli il tuo ruolo</option>
-                  <option value="developer" data-i18n="w.role.developer">Sviluppatore</option>
-                  <option value="seeker" data-i18n="w.role.seeker">Sviluppatore in cerca di lavoro</option>
-                  <option value="freelance" data-i18n="w.role.freelance">Freelance</option>
-                  <option value="senior" data-i18n="w.role.senior">Senior</option>
-                  <option value="creator" data-i18n="w.role.creator">Creator o formatore</option>
-                  <option value="designer" data-i18n="w.role.designer">Designer o UX UI</option>
-                  <option value="seo" data-i18n="w.role.seo">SEO</option>
-                  <option value="sysops" data-i18n="w.role.sysops">Sistemi o DevOps</option>
-                  <option value="security" data-i18n="w.role.security">Cybersecurity</option>
-                  <option value="other" data-i18n="w.role.other">Altro professionista IT</option>
-                </select>
-                <p class="err" id="w-err-role"></p>
-              </div>
               <fieldset>
                 <legend class="slot-legend" data-i18n="w.slots">Quando puoi esserci?</legend>
                 <p class="help" data-i18n="w.slots.help">Orari in ora italiana. Puoi sceglierne più di uno.</p>
@@ -76,21 +59,18 @@
                 <p class="err" id="w-err-slots"></p>
               </fieldset>
               <div class="field">
-                <label for="w-name" data-i18n="w.name">Nome (facoltativo)</label>
-                <input id="w-name" type="text" autocomplete="name" maxlength="80">
-              </div>
-              <div class="field">
                 <label for="w-note" data-i18n="w.note">Nota (facoltativa): vincoli o argomenti che ti interessano</label>
                 <input id="w-note" type="text" maxlength="280">
               </div>
               <div class="hp" aria-hidden="true"><label>Website <input id="w-website" type="text" tabindex="-1" autocomplete="off"></label></div>
               <label class="consent">
                 <input type="checkbox" id="w-consent">
-                <span data-i18n="w.consent">Ho almeno 14 anni e acconsento al trattamento di email, ruolo, disponibilità ed eventuali nome e nota per organizzare il webinar e ricevere le email relative, come descritto nell'<a href="/privacy.html">informativa</a>.</span>
+                <span data-i18n="w.consent">Acconsento al trattamento di email, disponibilità ed eventuale nota per organizzare il webinar e ricevere le email relative, come descritto nell'<a href="/privacy.html">informativa</a>.</span>
               </label>
               <p class="err" id="w-err-consent"></p>
               <button class="btn primary" type="submit" id="w-submit" data-i18n="w.cta">Dai la tua disponibilità</button>
               <p class="form-status" id="w-status" role="status"></p>
+              <p><a id="w-join-link" href="#aderisci" data-i18n="w.join" hidden>Aderisci a Jobshell</a></p>
             </form>
             <div class="success" id="webinar-success" role="status" hidden>
               <div class="tick" aria-hidden="true">✓</div>

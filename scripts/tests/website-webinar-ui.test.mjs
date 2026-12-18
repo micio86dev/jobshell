@@ -67,7 +67,6 @@ async function mount({ open = true, hash = '', post } = {}) {
   };
   const fill = () => {
     get('w-email').value = 'a@b.it';
-    get('w-role').value = 'developer';
     get('w-consent').checked = true;
     boxes()[0].checked = true;
   };
@@ -117,7 +116,7 @@ test('a saved answer shows the success panel, the choices, the top slots and a w
   page.fill();
   await page.submit();
   const body = JSON.parse(posts(page)[0].options.body);
-  assert.deepEqual([body.email, body.role, body.slots, body.consent], ['a@b.it', 'developer', [chosen], true]);
+  assert.deepEqual([body.email, body.slots, body.consent, 'role' in body, 'name' in body], ['a@b.it', [chosen], true, false, false]);
   assert.equal(page.get('webinar-form').hidden, true);
   assert.equal(page.get('webinar-success').hidden, false);
   assert.equal(page.get('w-success-title').textContent, 'w.ok.updated');
@@ -145,4 +144,17 @@ test('no webinar copy uses an em dash, in any language', async () => {
     for (const [key, value] of Object.entries(dict)) if (key.startsWith('w.')) assert.doesNotMatch(value, /\u2014/, key);
   }
   assert.equal(ctx.window.JOBSHELL_I18N_EXTRA.it['w.cta'], 'Dai la tua disponibilità');
+});
+
+test('an email that has not joined is sent to the sign-up form', async () => {
+  const page = await mount({ post: { status: 403, json: async () => ({ error: 'not_member' }) } });
+  page.get('w-join-link').hidden = true;
+  page.fill();
+  await page.submit();
+  assert.equal(page.get('w-status').textContent, 'w.err.member');
+  assert.equal(page.get('w-join-link').hidden, false);
+  assert.equal(page.get('webinar-success').hidden, true);
+  const html = await read('index.html');
+  assert.match(html, /id="w-join-link" href="#aderisci"[^>]*hidden/);
+  assert.doesNotMatch(html, /id="w-(role|name)"/);
 });

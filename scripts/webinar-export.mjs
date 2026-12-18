@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url';
 import { d1Query } from './d1-query.mjs';
 
 const COLUMNS = ['email', 'name', 'role', 'slots', 'note', 'consent_at', 'created_at', 'updated_at'];
+export const EXPORT_SQL =
+  'SELECT a.email, w.name, w.role, a.slots, a.note, a.consent_at, a.created_at, a.updated_at FROM webinar_availability a LEFT JOIN waitlist w ON w.email = a.email ORDER BY a.id';
 
 // Free text starting like a formula would run when the CSV is opened in a spreadsheet.
 function cell(value) {
@@ -20,5 +22,5 @@ export function toCsv(rows) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  process.stdout.write(toCsv(d1Query(process.env, `SELECT ${COLUMNS.join(', ')} FROM webinar_availability ORDER BY id`)));
+  process.stdout.write(toCsv(d1Query(process.env, EXPORT_SQL)));
 }

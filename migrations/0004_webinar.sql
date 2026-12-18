@@ -1,10 +1,8 @@
 -- Availability for the first Jobshell webinar. One row per email: a second answer updates it.
--- Only the slot counts are ever public.
+-- Name and role stay in the waitlist. Only the slot counts are ever public.
 CREATE TABLE IF NOT EXISTS webinar_availability (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   email           TEXT NOT NULL UNIQUE,
-  name            TEXT NOT NULL DEFAULT '',
-  role            TEXT NOT NULL,
   slots           TEXT NOT NULL,
   note            TEXT NOT NULL DEFAULT '',
   consent_version TEXT NOT NULL,

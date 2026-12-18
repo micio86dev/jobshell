@@ -2,10 +2,12 @@
 // waitlist reached its threshold. Slots come from the API, so the options live in one place.
 (function () {
   var API = '/api/webinar';
+  // A public address the maintainer chose for Italian readers (it is the link in the emails), so
+  // the anchor and the section id stay in Italian: they are content, not a code identifier.
   var HASH = '#disponibilita-webinar';
   var EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
   var LOCALES = { it: 'it-IT', en: 'en-GB', es: 'es-ES' };
-  var FIELDS = ['email', 'role', 'slots', 'consent'];
+  var FIELDS = ['email', 'slots', 'consent'];
   var TOP = 3;
 
   var i18n = window.JobshellI18n;
@@ -105,7 +107,7 @@
       var key = '';
       if (code) key = name === 'slots' ? 'w.err.slots' : name === 'consent' ? 'err.consent' : code === 'invalid' ? 'err.email' : 'err.required';
       byId('w-err-' + name).textContent = key ? t(key) : '';
-      if (name === 'email' || name === 'role') {
+      if (name === 'email') {
         if (code) byId('w-' + name).setAttribute('aria-invalid', 'true');
         else byId('w-' + name).removeAttribute('aria-invalid');
       }
@@ -123,8 +125,6 @@
     for (var id in boxes) if (boxes[id].checked) slots.push(id);
     return {
       email: byId('w-email').value,
-      role: byId('w-role').value,
-      name: byId('w-name').value,
       note: byId('w-note').value,
       slots: slots,
       consent: byId('w-consent').checked,
@@ -138,10 +138,10 @@
     var fields = {};
     if (!body.email) fields.email = 'required';
     else if (!EMAIL_RE.test(body.email)) fields.email = 'invalid';
-    if (!body.role) fields.role = 'required';
     if (body.slots.length === 0) fields.slots = 'required';
     if (!body.consent) fields.consent = 'required';
     showErrors(fields);
+    byId('w-join-link').hidden = true;
     if (Object.keys(fields).length > 0) return setStatus('info', '');
 
     byId('w-submit').disabled = true;
@@ -165,6 +165,10 @@
         if (result.status === 400 && result.json.fields && Object.keys(result.json.fields).length > 0) {
           showErrors(result.json.fields);
           return setStatus('info', '');
+        }
+        if (result.json.error === 'not_member') {
+          byId('w-join-link').hidden = false;
+          return setStatus('error', 'w.err.member');
         }
         setStatus('error', result.status === 429 ? 'err.rate' : 'err.generic');
       })

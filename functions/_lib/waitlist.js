@@ -89,6 +89,9 @@ export function createMemoryStore() {
       rows.push({ ...entry, id: rows.length + 1 });
       return { duplicate: false };
     },
+    async roleFor(email) {
+      return rows.find((r) => r.email === email)?.role ?? '';
+    },
     async stats() {
       const byRole = {};
       for (const r of rows) byRole[r.role] = (byRole[r.role] ?? 0) + 1;
@@ -108,6 +111,10 @@ export function createD1Store(db) {
         .bind(entry.name, entry.email, entry.role, entry.city, JSON.stringify(entry.interests), entry.createdAt, entry.publicListing ? 1 : 0, CONSENT_VERSION, entry.utmSource ?? '', entry.utmMedium ?? '', entry.utmCampaign ?? '', entry.ref ?? '')
         .run();
       return { duplicate: (result.meta?.changes ?? 0) === 0 };
+    },
+    async roleFor(email) {
+      const row = await db.prepare('SELECT role FROM waitlist WHERE email = ?1').bind(email).first();
+      return row?.role ?? '';
     },
     async stats() {
       const total = await db.prepare('SELECT COUNT(*) AS n FROM waitlist').first();

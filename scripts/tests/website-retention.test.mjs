@@ -43,7 +43,7 @@ test('the source migration adds empty columns to existing entries', () => {
 test('the purge applies the same 24 months to webinar availability', () => {
   const db = database();
   const answer = (email, at) =>
-    db.prepare("INSERT INTO webinar_availability (email, role, slots, consent_version, consent_at, created_at, updated_at) VALUES (?, 'other', '[]', 'v', ?, ?, ?)").run(email, at, at, at);
+    db.prepare("INSERT INTO webinar_availability (email, slots, consent_version, consent_at, created_at, updated_at) VALUES (?, '[]', 'v', ?, ?, ?)").run(email, at, at, at);
   answer('old@example.com', monthsAgo(25));
   answer('recent@example.com', monthsAgo(1));
   db.exec(read('scripts/sql/purge-waitlist.sql'));

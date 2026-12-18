@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run } from '../webinar-mail.mjs';
-import { toCsv } from '../webinar-export.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { toCsv, EXPORT_SQL } from '../webinar-export.mjs';
 
 const env = {
   RESEND_API_KEY: 're_x', RESEND_FROM_EMAIL: 'Jobshell <webinar@jobshell.dev>',
@@ -112,4 +113,15 @@ test('a test send is not recorded, and a corrected date is a new campaign', asyn
   await run(['--template', 'final', '--slot', '2027-01-13-19', '--send'], env, h.deps);
   assert.equal(h.sent.length, 5);
   assert.equal(new Set(h.sent.slice(1).map((m) => m.headers['idempotency-key'])).size, 4);
+});
+
+test('the export takes name and role from the waitlist entry', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const file of ['0001_waitlist', '0004_webinar']) {
+    db.exec(readFileSync(new URL(`../../migrations/${file}.sql`, import.meta.url), 'utf8'));
+  }
+  db.exec("INSERT INTO waitlist (name, email, role, created_at) VALUES ('Ana', 'a@x.it', 'senior', 't')");
+  db.exec("INSERT INTO webinar_availability (email, slots, consent_version, consent_at, created_at, updated_at) VALUES ('a@x.it', '[\"s1\"]', 'v', 't', 't', 't')");
+  const [, row] = toCsv(db.prepare(EXPORT_SQL).all()).split('\n');
+  assert.equal(row, 'a@x.it,Ana,senior,s1,,t,t,t');
 });

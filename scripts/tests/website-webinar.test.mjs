@@ -7,12 +7,16 @@ import { handleWebinarGet, handleWebinarPost, createMemoryWebinarStore, createD1
 import { SLOTS } from '../../functions/_lib/webinar-slots.js';
 import { inviteEmail, finalEmail } from '../../functions/_lib/webinar-email.js';
 
-const adherents = (total) => ({ async stats() { return { total }; } });
+// Everyone joined, except addresses starting with "stranger".
+const adherents = (total) => ({
+  async stats() { return { total }; },
+  async roleFor(email) { return email.startsWith('stranger') ? '' : 'developer'; },
+});
 const deps = (total = 100) => ({ waitlist: adherents(total), store: createMemoryWebinarStore() });
 
 const [FIRST, SECOND, THIRD] = SLOTS.map((s) => s.id);
 const valid = {
-  name: 'Mario Rossi', email: 'Mario@Example.com', role: 'developer',
+  email: 'Mario@Example.com',
   slots: [FIRST, SECOND], note: 'Meglio dopo le 18', consent: true,
 };
 const post = (body, headers = {}) =>
@@ -77,15 +81,16 @@ test('invalid input is refused with the failing fields', async () => {
   assert.deepEqual(await fields({ slots: [] }), { slots: 'required' });
   assert.deepEqual(await fields({ slots: ['2026-12-20-17'] }), { slots: 'required' });
   resetRateLimit();
-  assert.deepEqual(await fields({ role: 'founder' }), { role: 'required' });
   assert.deepEqual(await fields({ consent: false }), { consent: 'required' });
   assert.equal((await read(d)).responses, 0);
 });
 
-test('name and note are optional', async () => {
+test('only someone who already joined can answer; the note is optional', async () => {
   const d = deps();
-  const res = await send({ email: 'a@b.it', role: 'security', slots: [THIRD], consent: true }, d);
-  assert.equal(res.status, 200);
+  const refused = await send({ ...valid, email: 'stranger@x.it' }, d);
+  assert.deepEqual([refused.status, refused.body.error], [403, 'not_member']);
+  assert.equal((await read(d)).responses, 0);
+  assert.equal((await send({ email: 'a@b.it', slots: [THIRD], consent: true }, d)).status, 200);
   assert.equal((await read(d)).responses, 1);
 });
 
@@ -115,7 +120,7 @@ test('public responses never carry personal data', async () => {
   const d = deps();
   const res = await send(valid, d);
   for (const text of [JSON.stringify(res.body), JSON.stringify(await read(d))]) {
-    assert.doesNotMatch(text, /mario|rossi|dopo le 18|example\.com|developer/i);
+    assert.doesNotMatch(text, /mario|dopo le 18|example\.com|developer/i);
   }
 });
 
@@ -185,11 +190,10 @@ test('a saved answer sends a confirmation and an admin notification', async () =
   assert.match(confirm.text, /venerdì 8 gennaio 2027, dalle 17:00 alle 19:00/);
   assert.match(confirm.text, /ora italiana/);
   // A stranger's address can be typed into the form: the confirmation repeats none of the free text.
-  assert.doesNotMatch(confirm.text + confirm.html, /ciao|Mario/);
+  assert.doesNotMatch(confirm.text + confirm.html, /ciao|developer/);
   assert.match(admin.text, /developer/);
   assert.match(admin.text, /mario@example\.com/);
   assert.match(admin.text, /1 su 1/);
-  assert.doesNotMatch(admin.text, /Mario Rossi/);
   assert.ok(admin.html.includes('&lt;b&gt;ciao'));
   for (const mail of sent) assert.doesNotMatch(mail.subject + mail.text + mail.html, /\u2014/);
 });
@@ -243,7 +247,7 @@ test('the D1 store runs against the real schema: one row per email, first date k
     },
   };
   const store = createD1WebinarStore(db);
-  const entry = { email: 'a@b.it', name: '', role: 'other', slots: [FIRST], note: '' };
+  const entry = { email: 'a@b.it', slots: [FIRST], note: '' };
   assert.deepEqual(await store.upsert({ ...entry, now: 't1' }), { created: true });
   assert.deepEqual(await store.upsert({ ...entry, slots: [SECOND], now: 't2' }), { created: false });
   assert.deepEqual(await store.aggregate(), { responses: 1, counts: { [SECOND]: 1 } });

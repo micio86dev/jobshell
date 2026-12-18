@@ -47,6 +47,7 @@ The CSP in `website/_headers` already allows what the landing needs (same-origin
 ## First webinar availability
 
 - **Activation**: automatic. The form (`/#disponibilita-webinar`) opens when the waitlist total reaches 100, read from the waitlist table itself. There is no override; before that the landing is unchanged and `POST /api/webinar` answers `403 closed`.
+- **Members only**: the email must be on the waitlist, else `403 not_member` and a link to join. Name and role are not asked again; the export and the admin email read them from the waitlist.
 - **Options**: edit `functions/_lib/webinar-slots.js`. Times are Italian wall-clock times (`Europe/Rome`).
 - **Data**: table `webinar_availability` (`migrations/0004_webinar.sql`), one row per email. A second answer from the same email replaces the first. There is no proof of email ownership, so anyone who knows an address can change its answer.
 - **Public output**: totals and counts per slot only.

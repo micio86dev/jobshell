@@ -1,12 +1,11 @@
 // Availability for the first Jobshell webinar: validation, storage and the public aggregate.
-// The form opens once the waitlist reaches the threshold; Alessandro picks the date by hand from
+// The form opens once the waitlist reaches the threshold and takes answers from adherents only; Alessandro picks the date by hand from
 // the aggregate. Like the waitlist, it runs without the Pages runtime and falls back to memory
 // when no D1 database is bound.
 import { EMAIL_RE, MAX_BODY_BYTES, clean, json, rateLimited, sameHost, storeFor } from './waitlist.js';
 import { notifyAnswer } from './webinar-email.js';
 import { SLOTS, THRESHOLD, TIMEZONE } from './webinar-slots.js';
 
-export const ROLES = ['developer', 'seeker', 'freelance', 'senior', 'creator', 'designer', 'seo', 'sysops', 'security', 'other'];
 /** The version of the consent text a person agreed to (see the privacy notice). */
 export const CONSENT_VERSION = '2026-12-18.1';
 export const RATE_LIMIT = { max: 10, windowMs: 60 * 60 * 1000 };
@@ -22,9 +21,6 @@ export function validate(input) {
   if (!email) fields.email = 'required';
   else if (!EMAIL_RE.test(email)) fields.email = 'invalid';
 
-  const role = typeof body.role === 'string' ? body.role : '';
-  if (!ROLES.includes(role)) fields.role = 'required';
-
   const picked = Array.isArray(body.slots) ? body.slots : [];
   const slots = SLOT_IDS.filter((id) => picked.includes(id));
   if (slots.length === 0) fields.slots = 'required';
@@ -32,7 +28,7 @@ export function validate(input) {
   if (body.consent !== true) fields.consent = 'required';
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
-  return { ok: true, value: { email, role, slots, name: clean(body.name, 80), note: clean(body.note, 280) } };
+  return { ok: true, value: { email, slots, note: clean(body.note, 280) } };
 }
 
 /** Turns `{ responses, counts }` into the public view: most requested first, then by date. */
@@ -72,9 +68,9 @@ export function createD1WebinarStore(db) {
       // created_at is written once: getting back this request's time means the row is new.
       const row = await db
         .prepare(
-          'INSERT INTO webinar_availability (email, name, role, slots, note, consent_version, consent_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7) ON CONFLICT (email) DO UPDATE SET name = excluded.name, role = excluded.role, slots = excluded.slots, note = excluded.note, consent_version = excluded.consent_version, consent_at = excluded.consent_at, updated_at = excluded.updated_at RETURNING created_at',
+          'INSERT INTO webinar_availability (email, slots, note, consent_version, consent_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5) ON CONFLICT (email) DO UPDATE SET slots = excluded.slots, note = excluded.note, consent_version = excluded.consent_version, consent_at = excluded.consent_at, updated_at = excluded.updated_at RETURNING created_at',
         )
-        .bind(entry.email, entry.name, entry.role, JSON.stringify(entry.slots), entry.note, CONSENT_VERSION, entry.now)
+        .bind(entry.email, JSON.stringify(entry.slots), entry.note, CONSENT_VERSION, entry.now)
         .first();
       return { created: row?.created_at === entry.now };
     },
@@ -140,9 +136,12 @@ export async function handleWebinarPost(request, env = {}, deps = {}) {
   const checked = validate(body);
   if (!checked.ok) return json(400, { error: 'invalid', fields: checked.fields });
 
+  // Only adherents answer, so nothing they already gave when joining is asked again.
+  const role = await waitlist.roleFor(checked.value.email);
+  if (!role) return json(403, { error: 'not_member' });
   const { created } = await store.upsert({ ...checked.value, now: new Date(now).toISOString() });
   const aggregate = summarize(await store.aggregate());
-  const mail = notifyAnswer(env, { entry: checked.value, updated: !created, aggregate }, { fetch: deps.fetch, log: deps.log });
+  const mail = notifyAnswer(env, { entry: { ...checked.value, role }, updated: !created, aggregate }, { fetch: deps.fetch, log: deps.log });
   // Cloudflare's waitUntil answers the visitor at once; elsewhere the send is awaited.
   if (deps.waitUntil) deps.waitUntil(mail);
   else await mail;
