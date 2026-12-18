@@ -9,6 +9,7 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 - Webinar confirmation and admin emails through Resend, plus maintainer scripts for the invite, the final date and a CSV export. Privacy notice updated to version 2026-12-18.1.
 
 ### Changed
+- Privacy notice 2026-12-18.2: webinar purpose, Resend safeguards and the mailbox that receives answer notices.
 - Website: no language switcher. Pages follow the browser language and fall back to Italian; nothing is stored in the browser.
 
 ## [0.4.5] - 2026-12-15

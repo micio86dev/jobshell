@@ -41,3 +41,4 @@ Branch: `feature/webinar-availability` · Delivery: ask-on-risk · Tests: `make 
 
 - L13 (2026-12-18): maintainer: "ok procediamo con tutto". Done: remote migration 0004, Pages variables (maintainer added RESEND_API_KEY), branch pushed, site deployed with workflow run 50285705307. Live checks: API closed at 83 adherents, section hidden, no switcher, privacy updated. Not testable until 100: form submission and email from production. Pending: PR to develop, rate-limit rule, privacy review, invite.
 - L14 (2026-12-18): merged (PR #36, #37) and deployed from main. Cloudflare rate limit rule "Forms API rate limit" on /api/webinar and /api/waitlist, 10 requests per 10s per IP, verified with 429s. Still untested: email from the production form (opens at 100).
+- L15 (2026-12-18): maintainer approved ("si completa tutto") the DMARC record `_dmarc TXT v=DMARC1; p=none;` and three privacy corrections. Resend DPA is incorporated in its terms; nothing to sign.
