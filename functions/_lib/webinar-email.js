@@ -85,7 +85,7 @@ export function finalEmail({ site, contact, slotId }) {
   });
 }
 
-/** Sends one message. Returns true when Resend accepted it. */
+/** Sends one message. Returns Resend's HTTP status, or 0 when it could not be reached. */
 export async function sendEmail(env, message, { fetch = globalThis.fetch, log = console.error, idempotencyKey } = {}) {
   try {
     const res = await fetch(RESEND_URL, {
@@ -98,12 +98,12 @@ export async function sendEmail(env, message, { fetch = globalThis.fetch, log = 
       body: JSON.stringify({ from: env.RESEND_FROM_EMAIL, ...message }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (res.ok) return true;
-    log(`webinar email failed: Resend answered ${res.status}`);
+    if (!res.ok) log(`webinar email failed: Resend answered ${res.status}`);
+    return res.status;
   } catch {
     log('webinar email failed: Resend could not be reached');
+    return 0;
   }
-  return false;
 }
 
 /** Confirmation and admin notification for one saved answer. */

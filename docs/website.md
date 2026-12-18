@@ -74,5 +74,9 @@ node scripts/webinar-mail.mjs --template final --slot 2027-01-12-19 --send
 node scripts/webinar-export.mjs > answers.csv                          # personal data: delete after use
 ```
 
+The mail script records each delivery as a hash in `.webinar-sent.log` (git-ignored). If it stops on a
+failure or a Resend quota, run the same command again from the same checkout: only the people not
+reached yet are written to. Do not delete the file while a campaign is incomplete.
+
 Preview locally: `node scripts/dev-website.mjs --seed-adherents 100`.
 

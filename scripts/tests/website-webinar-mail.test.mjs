@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { run } from '../webinar-mail.mjs';
 import { toCsv } from '../webinar-export.mjs';
 
@@ -9,16 +12,19 @@ const env = {
 };
 
 function harness(rows = [{ email: 'a@x.it' }, { email: 'b@x.it' }], status = 200) {
+  const statusFor = typeof status === 'function' ? status : () => status;
   const sent = [];
   const queries = [];
   const out = [];
+  const ledgerPath = join(mkdtempSync(join(tmpdir(), 'webinar-mail-')), 'sent.log');
   return {
-    sent, queries, out,
+    sent, queries, out, ledgerPath,
     deps: {
+      ledgerPath,
       query: (sql) => { queries.push(sql); return rows; },
       fetch: async (url, init) => {
         sent.push({ headers: init.headers, body: JSON.parse(init.body) });
-        return new Response('{}', { status });
+        return new Response('{}', { status: statusFor(sent.length) });
       },
       log: (line) => out.push(line),
       sleep: async () => {},
@@ -76,8 +82,34 @@ test('failed sends are reported', async () => {
 });
 
 test('the export is a CSV that a spreadsheet cannot execute', () => {
+  const semi = toCsv([{ name: 'x;=1+1', slots: '[]', note: '' }]);
+  assert.ok(!semi.includes(';'));
   const csv = toCsv([{ email: 'a@x.it', name: '=HYPERLINK("x")', role: 'other', slots: '["s1","s2"]', note: 'a "b", c', consent_at: 't', created_at: 't', updated_at: 't' }]);
   const [head, row] = csv.trim().split('\n');
   assert.equal(head, 'email,name,role,slots,note,consent_at,created_at,updated_at');
   assert.equal(row, 'a@x.it,"\'=HYPERLINK(""x"")",other,s1 s2,"a ""b"", c",t,t,t');
+});
+
+test('a later run writes only to those not reached yet, and the ledger holds no address', async () => {
+  const h = harness(undefined, (n) => (n === 2 ? 500 : 200));
+  await assert.rejects(run(['--template', 'invite', '--send'], env, h.deps), /1 of 2/);
+  await run(['--template', 'invite', '--send'], env, h.deps);
+  assert.deepEqual(h.sent.map((m) => m.body.to[0]), ['a@x.it', 'b@x.it', 'b@x.it']);
+  assert.ok(!readFileSync(h.ledgerPath, 'utf8').includes('@'));
+});
+
+test('a quota or rate limit answer stops the run at once', async () => {
+  const h = harness(undefined, 429);
+  await assert.rejects(run(['--template', 'invite', '--send'], env, h.deps), /limit.*2 not sent/);
+  assert.equal(h.sent.length, 1);
+});
+
+test('a test send is not recorded, and a corrected date is a new campaign', async () => {
+  const h = harness();
+  await run(['--template', 'invite', '--to', 'a@x.it', '--send'], env, h.deps);
+  assert.equal(existsSync(h.ledgerPath), false);
+  await run(['--template', 'final', '--slot', '2027-01-12-19', '--send'], env, h.deps);
+  await run(['--template', 'final', '--slot', '2027-01-13-19', '--send'], env, h.deps);
+  assert.equal(h.sent.length, 5);
+  assert.equal(new Set(h.sent.slice(1).map((m) => m.headers['idempotency-key'])).size, 4);
 });

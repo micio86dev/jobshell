@@ -8,7 +8,8 @@ const COLUMNS = ['email', 'name', 'role', 'slots', 'note', 'consent_at', 'create
 
 // Free text starting like a formula would run when the CSV is opened in a spreadsheet.
 function cell(value) {
-  let text = String(value ?? '');
+  // Italian spreadsheets split on semicolons, which would start a new cell in the middle of a text.
+  let text = String(value ?? '').replaceAll(';', ',');
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }

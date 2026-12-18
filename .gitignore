@@ -30,3 +30,5 @@ evidence/*.jsonl
 
 # The agent and Node staged for the installers (scripts/stage-agent.mjs).
 poc/session-poc/app/bundle/
+# Who the webinar mail script already reached (hashes only)
+.webinar-sent.log

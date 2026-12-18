@@ -9,13 +9,18 @@
 //
 // Needs RESEND_API_KEY, RESEND_FROM_EMAIL, JOBSHELL_CONTACT_EMAIL (unsubscribe requests),
 // D1_DATABASE_NAME with a Cloudflare token, and optionally PUBLIC_SITE_URL.
+//
+// Each delivery is noted as a hash in .webinar-sent.log, so running the same command again (after a
+// failure or a daily quota) writes only to the people not reached yet. Keep that file until done.
 import { createHash } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { finalEmail, inviteEmail, sendEmail, siteUrl } from '../functions/_lib/webinar-email.js';
 import { d1Query } from './d1-query.mjs';
 
 // Resend allows two requests per second by default.
 const DELAY_MS = 600;
+const LEDGER = fileURLToPath(new URL('../.webinar-sent.log', import.meta.url));
 const VALUE_FLAGS = ['--template', '--slot', '--to'];
 
 function parse(argv) {
@@ -56,20 +61,31 @@ export async function run(argv, env, deps = {}) {
     return;
   }
 
+  // One campaign per template and date: a corrected final date reaches everyone again. A test
+  // message (--to) is never recorded.
+  const campaign = args.template === 'final' ? `final-${args.slot}` : 'invite';
+  const ledger = deps.ledgerPath ?? LEDGER;
+  const done = new Set(!args.to && existsSync(ledger) ? readFileSync(ledger, 'utf8').split('\n') : []);
+  const hashOf = (email) => createHash('sha256').update(`${campaign}\n${email}`).digest('hex').slice(0, 32);
+  const pending = recipients.filter((email) => !done.has(hashOf(email)));
+  if (pending.length < recipients.length) log(`Skipping ${recipients.length - pending.length} already sent.`);
+
   let failed = 0;
-  for (const email of recipients) {
-    // The key makes a repeated run within 24 hours skip anyone already written to.
-    const hash = createHash('sha256').update(`${message.subject}\n${email}`).digest('hex').slice(0, 32);
-    const ok = await sendEmail(
+  for (const [index, email] of pending.entries()) {
+    const status = await sendEmail(
       env,
       { to: [email], ...message, headers: { 'List-Unsubscribe': `<mailto:${contact}?subject=unsubscribe>` } },
-      { fetch: deps.fetch, log, idempotencyKey: `webinar-${args.template}/${hash}` },
+      { fetch: deps.fetch, log, idempotencyKey: `webinar-${campaign}/${hashOf(email)}` },
     );
-    if (!ok) failed += 1;
+    if (status === 429) {
+      throw new Error(`Resend limit reached: ${failed + pending.length - index} not sent. Run the same command again later.`);
+    }
+    if (status < 200 || status >= 300) failed += 1;
+    else if (!args.to) appendFileSync(ledger, `${hashOf(email)}\n`);
     await sleep(DELAY_MS);
   }
-  if (failed > 0) throw new Error(`${failed} of ${recipients.length} emails failed`);
-  log(`Sent ${recipients.length} email(s).`);
+  if (failed > 0) throw new Error(`${failed} of ${pending.length} emails failed. Run the same command again to retry them.`);
+  log(`Sent ${pending.length} email(s).`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
