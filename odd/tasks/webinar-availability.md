@@ -1,0 +1,31 @@
+# Webinar availability
+
+Objective: collect availability for the first Jobshell webinar once the waitlist reaches 100 adherents.
+Branch: `feature/webinar-availability` · Delivery: ask-on-risk · Tests: `make test-website`, `make lint`
+
+## Specs
+
+- S1 Activation: "Read the real adherent counter from the existing source of truth. Before 100 adherents, keep the current validation landing behavior and do not show the availability form as active. At 100 or more adherents, show the webinar availability section prominently on the home page and keep the existing adherent form available." No environment override (the project has no such pattern).
+- S2 Fields: "Name, optional. Email, required, validated. Role, required select: Developer, Developer looking for work, Freelancer, Senior, Creator or trainer, Designer or UX UI, SEO, Systems or DevOps, Cybersecurity, Other IT professional. Availability selections, required, multiple choice. Optional note, short text, for constraints or topics. Privacy consent checkbox, required, linked to the existing privacy page. Honeypot or existing anti spam protection. Add rate limiting if the existing stack supports it easily."
+- S3 Slots: Europe/Rome, labelled "ora italiana". Generic data model. Each of 17:00 to 19:00 and 19:00 to 21:00 on 8, 9, 12, 13, 14, 15 January 2027 (maintainer chose to keep these dates with the real weekdays: Fri, Sat, Tue, Wed, Thu, Fri). "Do not offer December dates. Do not offer slots ending after 21:30 ora italiana."
+- S4 Anchor and UX: stable anchor `#disponibilita-webinar`; "When the anchor opens, scroll directly to the form, highlight it briefly, and put focus on the first useful field without breaking mobile layout." Plain anchor, no personal data in URL. Large tap targets, obvious selected state, sticky submit on small screens, short helper text, aggregate visible near the form. "After submission, show success state, selected slots, top aggregate slots, and a button to update availability."
+- S5 Aggregate: total responses; each date and time range with count and percentage; most requested highlighted; updates after submit; same email updates instead of duplicating and "Tell the user their availability was updated." Public output is aggregate only.
+- S6 Storage: D1. Email, optional name, role, selected slots, optional note, consent timestamp, created at, updated at. No public admin list; smallest protected export.
+- S7 Email (Resend): env `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `JOBSHELL_ADMIN_EMAIL`, `PUBLIC_SITE_URL`. (1) Invite to adherents, manual script only, button "Scegli quando puoi partecipare" to `https://jobshell.dev/#disponibilita-webinar`, two short lines: we reached 100, Alessandro as MicioDev hosts the first webinar after 7 January 2027 afternoon or evening not too late, choose all ranges that work, he picks the most requested; unsubscribe or preference handling. (2) Confirmation with selected slots in ora italiana and update button. (3) Admin notification: role, slots, note, current top slots and counts, email allowed. (4) Final announcement, manual only, links to jobshell.dev. Missing or failing Resend: submission still saved, no crash, no secret in logs.
+- S8 Copy: Italian UI; "Never use em dashes in user visible text or emails." No founder, no MicioDev brand inside Jobshell; Alessandro hosts as MicioDev. The date is not decided. CTA "Dai la tua disponibilità". EN and ES keys too (existing i18n test requires parity).
+- S9 Report: changed files, data model, activation rule, email flows, env vars, Resend domain status and exact DNS records (never invented; no DNS change), tests run, manual steps.
+
+## Tasks
+
+- [ ] T1 lib, API, migration, tests (S1-S3, S5, S6) · inline
+- [ ] T2 email module and tests (S7, S8) · inline
+- [ ] T3 landing section, JS, CSS, i18n, UI tests (S1, S4, S5, S8) · inline
+- [ ] T4 scripts, retention, deletion (S6, S7) · inline, independent verifier (bulk email, high risk item 1)
+- [ ] T5 privacy, docs, env example, CHANGELOG, DNS check (S9) · inline
+- [ ] T6 full checks and browser check
+
+## Log
+
+- L1 (2026-12-18): maintainer request "Build the Jobshell first webinar availability feature. Keep it minimal, production ready, and consistent with the existing jobshell.dev stack and design. Do not redesign the landing page." (specs above quote it).
+- L2 (2026-12-18): slot weekdays in the request did not match the dates; maintainer chose "Keep dates".
+- L3 (2026-12-18): plan approved.

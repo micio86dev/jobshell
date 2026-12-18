@@ -8,8 +8,8 @@
 export const ROLES = ['creator', 'developer', 'seeker', 'freelance', 'senior', 'other'];
 export const INTERESTS = ['ai', 'webinar', 'events', 'work', 'training', 'discord'];
 
-const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-const MAX_BODY_BYTES = 4096;
+export const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+export const MAX_BODY_BYTES = 4096;
 const LATEST_LIMIT = 5;
 
 /** The version of the consent text and privacy notice a person agreed to (kept with their entry). */
@@ -17,7 +17,7 @@ export const CONSENT_VERSION = '2026-12-15.2';
 
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 
-const clean = (value, max) =>
+export const clean = (value, max) =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
 // Campaign source from the link the visitor arrived with: a short plain label, never markup.
@@ -149,14 +149,14 @@ export function resetRateLimit() {
   hits.clear();
 }
 
-const json = (status, body) =>
+export const json = (status, body) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 
 // A malformed Origin (sandboxed iframes send the literal "null") is refused, never a 500.
-function sameHost(origin, url) {
+export function sameHost(origin, url) {
   try {
     return new URL(origin).host === new URL(url).host;
   } catch {
