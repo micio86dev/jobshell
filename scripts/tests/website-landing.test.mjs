@@ -57,10 +57,12 @@ function mount({ post, search = '', stats, nav = {} } = {}) {
   form.querySelectorAll = (selector) => (selector === 'input[name="interests"]' ? interests : []);
   form.querySelector = (selector) => (selector === 'input[name="website"]' ? website : null);
 
+  const events = [];
   const document = {
     getElementById: get,
     createElement: (tag) => element(tag),
     addEventListener() {},
+    dispatchEvent(event) { events.push(event); },
     querySelectorAll(selector) {
       return selector === '[data-err]' ? errNodes : [];
     },
@@ -78,6 +80,7 @@ function mount({ post, search = '', stats, nav = {} } = {}) {
   const context = {
     window: { JobshellI18n: { t: (key) => DICT[key] ?? key }, location: { search, href: `https://jobshell.dev/${search}`, origin: 'https://jobshell.dev' } },
     document,
+    CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init.detail; } },
     navigator: nav,
     fetch,
     requestAnimationFrame() {},
@@ -100,7 +103,7 @@ function mount({ post, search = '', stats, nav = {} } = {}) {
   };
   const fieldErrors = () =>
     Object.fromEntries(errNodes.map((el) => [el.getAttribute('data-err'), el.textContent]));
-  return { get, submit, calls, fieldErrors };
+  return { get, submit, calls, fieldErrors, events };
 }
 
 const validValues = {
@@ -225,4 +228,15 @@ test('after joining, the visitor can copy the share link or use the native share
   assert.equal(shared[0].url, 'https://jobshell.dev/?ref=share');
   const without = mount();
   assert.equal(without.get('share-native').hidden, true);
+});
+
+test('a member, new or already listed, is announced to the rest of the page', async () => {
+  for (const status of [200, 409]) {
+    const page = mount({ post: { status, json: async () => ({}) } });
+    await page.submit({ ...validValues, email: 'Mario@Example.com' });
+    assert.deepEqual(page.events.map((e) => [e.type, e.detail.email]), [['jobshell:joined', 'mario@example.com']]);
+  }
+  const refused = mount({ post: { status: 429, json: async () => ({}) } });
+  await refused.submit(validValues);
+  assert.equal(refused.events.length, 0);
 });

@@ -20,11 +20,6 @@
         <a href="#aderisci" data-i18n="nav.join">Aderisci</a>
         <a class="app-link" href="/app/" data-i18n="nav.app">Scarica l'app</a>
       </nav>
-      <div class="lang" role="group" aria-label="Lingua / Language / Idioma">
-        <button type="button" data-lang-set="it" aria-pressed="true">IT</button>
-        <button type="button" data-lang-set="en" aria-pressed="false">EN</button>
-        <button type="button" data-lang-set="es" aria-pressed="false">ES</button>
-      </div>
     </div>
   </header>
 
@@ -35,10 +30,67 @@
         <h1 data-i18n="hero.h1">L'unione fa la forza. Anche per gli sviluppatori italiani nell'era dell'AI.</h1>
         <p class="lead" data-i18n="hero.lead">Jobshell nasce come app per cercare lavoro IT. Ora vogliamo farne la piattaforma dove creator, formatori e sviluppatori si tengono aggiornati, si passano lavori e si danno una mano. Prima però contiamo quanti siamo davvero.</p>
         <div class="actions">
+          <a class="btn primary" id="webinar-cta" href="#disponibilita-webinar" hidden data-i18n="w.cta">Dai la tua disponibilità</a>
           <a class="btn primary" href="#aderisci" data-i18n="hero.cta1">Voglio partecipare</a>
           <a class="btn ghost" href="#come-funziona" data-i18n="hero.cta2">Come funziona</a>
         </div>
         <p class="app-note" data-i18n="hero.app">L'app Jobshell per cercare lavoro IT esiste già: <a href="/app/">scaricala da /app</a>.</p>
+      </div>
+    </section>
+
+    <section class="join" id="disponibilita-webinar" hidden>
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="w.title">Primo webinar: quando puoi partecipare?</h2>
+          <p data-i18n="w.lead">Siamo arrivati a 100 aderenti. Alessandro, come MicioDev, terrà il primo webinar: usa l'email con cui hai aderito e segna tutte le fasce che ti vanno bene, sceglierà quella più richiesta. La data non è ancora decisa.</p>
+        </div>
+        <div class="webinar-layout">
+          <div class="form-card" id="webinar-card">
+            <p class="welcome" id="w-welcome" role="status" data-i18n="w.welcome" hidden>Benvenuto a bordo! Ora segna quando puoi partecipare.</p>
+            <form id="webinar-form" class="webinar-form" novalidate autocomplete="on">
+              <div class="field">
+                <label for="w-email" data-i18n="w.email">Email</label>
+                <input id="w-email" type="email" autocomplete="email" maxlength="254" required>
+                <p class="help"><span data-i18n="w.email.help">Usa la stessa email con cui hai aderito.</span> <span id="w-email-join"><span data-i18n="w.email.join">Non hai ancora aderito?</span> <a href="#aderisci" data-i18n="w.join">Aderisci a Jobshell</a></span></p>
+                <p class="err" id="w-err-email"></p>
+              </div>
+              <fieldset>
+                <legend class="slot-legend" data-i18n="w.slots">Quando puoi esserci?</legend>
+                <p class="help" data-i18n="w.slots.help">Orari in ora italiana. Puoi sceglierne più di uno.</p>
+                <div id="w-slots"></div>
+                <p class="err" id="w-err-slots"></p>
+              </fieldset>
+              <div class="field">
+                <label for="w-note" data-i18n="w.note">Nota (facoltativa): vincoli o argomenti che ti interessano</label>
+                <input id="w-note" type="text" maxlength="280">
+              </div>
+              <div class="hp" aria-hidden="true"><label>Website <input id="w-website" type="text" tabindex="-1" autocomplete="off"></label></div>
+              <label class="consent">
+                <input type="checkbox" id="w-consent">
+                <span data-i18n="w.consent">Acconsento al trattamento di email, disponibilità ed eventuale nota per organizzare il webinar e ricevere le email relative, come descritto nell'<a href="/privacy.html">informativa</a>.</span>
+              </label>
+              <p class="err" id="w-err-consent"></p>
+              <button class="btn primary" type="submit" id="w-submit" data-i18n="w.cta">Dai la tua disponibilità</button>
+              <p class="form-status" id="w-status" role="status"></p>
+              <p><a id="w-join-link" href="#aderisci" data-i18n="w.join" hidden>Aderisci a Jobshell</a></p>
+            </form>
+            <div class="success" id="webinar-success" role="status" hidden>
+              <div class="tick" aria-hidden="true">✓</div>
+              <h3 id="w-success-title"></h3>
+              <p data-i18n="w.ok.text">Alessandro sceglierà la fascia più richiesta e annuncerà la data.</p>
+              <h4 data-i18n="w.ok.mine">Le tue fasce</h4>
+              <ul class="picked" id="w-success-selected"></ul>
+              <h4 data-i18n="w.ok.top">Le più richieste finora</h4>
+              <ul class="picked" id="w-success-top"></ul>
+              <button class="btn ghost" type="button" id="w-update" data-i18n="w.update">Aggiorna la disponibilità</button>
+            </div>
+          </div>
+          <div class="form-card results-card" aria-live="polite">
+            <h3 data-i18n="w.results">Le fasce più richieste</h3>
+            <p id="w-total"></p>
+            <ul class="results" id="w-results"></ul>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -253,5 +305,6 @@
   <script src="/i18n-extra.js"></script>
   <script src="/i18n.js"></script>
   <script src="/landing.js"></script>
+  <script src="/webinar.js"></script>
 </body>
 </html>
