@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { resetRateLimit } from '../../functions/_lib/waitlist.js';
 import { handleWebinarGet, handleWebinarPost, createMemoryWebinarStore, createD1WebinarStore } from '../../functions/_lib/webinar.js';
 import { SLOTS } from '../../functions/_lib/webinar-slots.js';
+import { inviteEmail, finalEmail } from '../../functions/_lib/webinar-email.js';
 
 const adherents = (total) => ({ async stats() { return { total }; } });
 const deps = (total = 100) => ({ waitlist: adherents(total), store: createMemoryWebinarStore() });
@@ -149,4 +150,78 @@ test('the D1 store upserts by email and reads only the slots for the aggregate',
   assert.doesNotMatch(update, /created_at\s*=/);
   assert.deepEqual(await store.aggregate(), { responses: 1, counts: { [FIRST]: 1 } });
   assert.match(seen[1], /^SELECT slots FROM webinar_availability$/);
+});
+
+// ---- emails ----
+const SITE = 'https://jobshell.dev/#disponibilita-webinar';
+const mailEnv = {
+  RESEND_API_KEY: 're_secret_value', RESEND_FROM_EMAIL: 'Jobshell <webinar@jobshell.dev>',
+  JOBSHELL_ADMIN_EMAIL: 'admin@example.org',
+};
+async function submitWithMail(env, fetchImpl, body = valid) {
+  const logs = [];
+  const tasks = [];
+  const d = { ...deps(), fetch: fetchImpl, log: (line) => logs.push(line), waitUntil: (p) => tasks.push(p) };
+  const res = await handleWebinarPost(post(body), env, d);
+  await Promise.all(tasks);
+  return { status: res.status, view: await read(d), logs: logs.join('\n') };
+}
+
+test('a saved answer sends a confirmation and an admin notification', async () => {
+  const sent = [];
+  const res = await submitWithMail(mailEnv, async (url, init) => {
+    assert.equal(url, 'https://api.resend.com/emails');
+    assert.equal(init.headers.authorization, 'Bearer re_secret_value');
+    sent.push(JSON.parse(init.body));
+    return new Response('{}', { status: 200 });
+  }, { ...valid, note: '<b>ciao</b>' });
+  assert.equal(res.status, 200);
+  const [confirm, admin] = ['mario@example.com', 'admin@example.org'].map((to) => sent.find((m) => m.to[0] === to));
+  assert.equal(sent.length, 2);
+  assert.equal(confirm.from, mailEnv.RESEND_FROM_EMAIL);
+  assert.ok(confirm.html.includes(SITE) && confirm.text.includes(SITE));
+  assert.match(confirm.text, /venerdì 8 gennaio 2027, dalle 17:00 alle 19:00/);
+  assert.match(confirm.text, /ora italiana/);
+  // A stranger's address can be typed into the form: the confirmation repeats none of the free text.
+  assert.doesNotMatch(confirm.text + confirm.html, /ciao|Mario/);
+  assert.match(admin.text, /developer/);
+  assert.match(admin.text, /mario@example\.com/);
+  assert.match(admin.text, /1 su 1/);
+  assert.doesNotMatch(admin.text, /Mario Rossi/);
+  assert.ok(admin.html.includes('&lt;b&gt;ciao'));
+  for (const mail of sent) assert.doesNotMatch(mail.subject + mail.text + mail.html, /\u2014/);
+});
+
+test('without Resend credentials the answer is saved and nothing is sent', async () => {
+  const res = await submitWithMail({}, async () => assert.fail('no request expected'));
+  assert.equal(res.status, 200);
+  assert.equal(res.view.responses, 1);
+  assert.match(res.logs, /not configured/);
+});
+
+test('a failing Resend keeps the answer and logs no secret', async () => {
+  for (const failing of [
+    async () => new Response('{"message":"domain not verified"}', { status: 403 }),
+    async () => { throw new Error('re_secret_value mario@example.com'); },
+  ]) {
+    resetRateLimit();
+    const res = await submitWithMail(mailEnv, failing);
+    assert.equal(res.status, 200);
+    assert.equal(res.view.responses, 1);
+    assert.match(res.logs, /failed/);
+    assert.doesNotMatch(res.logs, /re_secret_value|mario/);
+  }
+});
+
+test('the invite and final announcement link back to the form, without em dashes', () => {
+  const invite = inviteEmail({ site: 'https://jobshell.dev', contact: 'privacy@example.com' });
+  assert.ok(invite.text.includes(SITE));
+  assert.match(invite.html, /Scegli quando puoi partecipare/);
+  assert.match(invite.text, /100 aderenti/);
+  assert.match(invite.text, /MicioDev/);
+  assert.match(invite.text, /privacy@example\.com/);
+  const final = finalEmail({ site: 'https://jobshell.dev', contact: 'privacy@example.com', slotId: FIRST });
+  assert.ok(final.text.includes(SITE));
+  assert.match(final.text, /venerdì 8 gennaio 2027/);
+  for (const mail of [invite, final]) assert.doesNotMatch(mail.subject + mail.text + mail.html, /\u2014/);
 });

@@ -3,6 +3,7 @@
 // the aggregate. Like the waitlist, it runs without the Pages runtime and falls back to memory
 // when no D1 database is bound.
 import { EMAIL_RE, MAX_BODY_BYTES, clean, json, rateLimited, sameHost, storeFor } from './waitlist.js';
+import { notifyAnswer } from './webinar-email.js';
 import { SLOTS, THRESHOLD, TIMEZONE } from './webinar-slots.js';
 
 export const ROLES = ['developer', 'seeker', 'freelance', 'senior', 'creator', 'designer', 'seo', 'sysops', 'security', 'other'];
@@ -141,5 +142,9 @@ export async function handleWebinarPost(request, env = {}, deps = {}) {
 
   const { created } = await store.upsert({ ...checked.value, now: new Date(now).toISOString() });
   const aggregate = summarize(await store.aggregate());
+  const mail = notifyAnswer(env, { entry: checked.value, updated: !created, aggregate }, { fetch: deps.fetch, log: deps.log });
+  // Cloudflare's waitUntil answers the visitor at once; elsewhere the send is awaited.
+  if (deps.waitUntil) deps.waitUntil(mail);
+  else await mail;
   return json(200, { ok: true, updated: !created, selected: checked.value.slots, aggregate });
 }
