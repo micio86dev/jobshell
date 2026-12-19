@@ -44,6 +44,8 @@ Without a D1 binding the API keeps sign-ups in memory: nothing is persisted and 
 
 The CSP in `website/_headers` allows same-origin scripts, styles and `fetch`, plus the two Cloudflare Web Analytics origins (`static.cloudflareinsights.com` for the script, `cloudflareinsights.com` for the beacon).
 
+The beacon is loaded by `website/consent.js` only after the visitor accepts; `Cache-Control: no-transform` stops Cloudflare from injecting it on its own.
+
 ## First webinar availability
 
 - **Activation**: automatic. The form (`/#disponibilita-webinar`) opens when the waitlist total reaches 100, read from the waitlist table itself. There is no override; before that the landing is unchanged and `POST /api/webinar` answers `403 closed`.
