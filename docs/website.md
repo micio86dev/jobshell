@@ -42,7 +42,7 @@ Without a D1 binding the API keeps sign-ups in memory: nothing is persisted and 
 5. Deploy as usual (`scripts/deploy-website.sh` or the `site` workflow). `wrangler pages deploy` run from the repo root picks up `functions/` automatically.
 6. Have the privacy text reviewed (controller identity, retention, legal basis) before collecting real data.
 
-The CSP in `website/_headers` already allows what the landing needs (same-origin scripts, styles and `fetch`).
+The CSP in `website/_headers` allows same-origin scripts, styles and `fetch`, plus the two Cloudflare Web Analytics origins (`static.cloudflareinsights.com` for the script, `cloudflareinsights.com` for the beacon).
 
 ## First webinar availability
 
