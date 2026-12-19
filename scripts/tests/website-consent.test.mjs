@@ -45,6 +45,8 @@ test('accepting loads the beacon once and is remembered', () => {
   page.click('Accept');
   assert.equal(page.banner(), 0);
   assert.equal(page.beacons()[0].src, 'https://static.cloudflareinsights.com/beacon.min.js');
+  assert.equal(page.beacons()[0].type, 'module');
+  assert.match(page.beacons()[0].attributes['data-cf-beacon'], /19ffb7b6e9ad4b5aa2614aa9f9a6798d/);
   const next = open(page.store);
   assert.equal(next.beacons().length, 1);
   assert.equal(next.banner(), 0);

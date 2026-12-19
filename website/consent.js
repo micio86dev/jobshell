@@ -4,7 +4,7 @@
   var KEY = "jobshell.analytics";
   var MAX_AGE = 183 * 24 * 60 * 60 * 1000;
   var BEACON = "https://static.cloudflareinsights.com/beacon.min.js";
-  var TOKEN = "d6dc9288866849caa5cbb4a28659598e";
+  var TOKEN = "19ffb7b6e9ad4b5aa2614aa9f9a6798d";
 
   var TEXT = {
     it: { label: "Statistiche", text: "Possiamo contare visite e pagine viste con Cloudflare Web Analytics? Lo facciamo solo se accetti.", more: "Informativa privacy", accept: "Accetta", reject: "Rifiuta", settings: "Preferenze statistiche" },
@@ -44,7 +44,7 @@
     if (loaded) return;
     loaded = true;
     var script = el("script");
-    script.defer = true;
+    script.type = "module";
     script.src = BEACON;
     script.setAttribute("data-cf-beacon", JSON.stringify({ token: TOKEN }));
     document.body.append(script);
