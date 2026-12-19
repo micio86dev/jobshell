@@ -12,10 +12,10 @@
     es: { label: "Estadísticas", text: "¿Podemos contar visitas y páginas vistas con Cloudflare Web Analytics? Solo lo hacemos si aceptas.", more: "Política de privacidad", accept: "Aceptar", reject: "Rechazar", settings: "Preferencias de estadísticas" },
   };
 
-  var CSS = ".consent{position:fixed;left:16px;right:16px;bottom:16px;z-index:50;max-width:560px;margin:0 auto;padding:16px 18px;border-radius:12px;border:1px solid #8886;background:Canvas;color:CanvasText;box-shadow:0 12px 32px -12px #0008;font-size:.95rem}" +
-    ".consent p{margin:0 0 12px}.consent div{display:flex;gap:10px}" +
-    ".consent button{flex:1;min-height:44px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}" +
-    ".consent-settings{display:block;margin:0 auto 24px;border:0;background:none;color:inherit;font:inherit;font-size:.85rem;text-decoration:underline;cursor:pointer}";
+  var CSS = ".analytics-consent{position:fixed;left:16px;right:16px;bottom:16px;z-index:50;max-width:560px;margin:0 auto;padding:16px 18px;border-radius:12px;border:1px solid #8886;background:Canvas;color:CanvasText;box-shadow:0 12px 32px -12px #0008;font-size:.95rem}" +
+    ".analytics-consent p{margin:0 0 12px}.analytics-consent div{display:flex;gap:10px}" +
+    ".analytics-consent button{flex:1;min-height:44px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}" +
+    ".analytics-consent-settings{display:block;margin:0 auto 24px;border:0;background:none;color:inherit;font:inherit;font-size:.85rem;text-decoration:underline;cursor:pointer}";
 
   var banner = null;
   var loaded = false;
@@ -71,7 +71,7 @@
     close();
     var t = words();
     banner = el("section");
-    banner.className = "consent";
+    banner.className = "analytics-consent";
     banner.setAttribute("role", "dialog");
     banner.setAttribute("aria-label", t.label);
     var text = el("p", t.text + " ");
@@ -93,7 +93,7 @@
   document.head.append(style);
   var settings = el("button", words().settings);
   settings.type = "button";
-  settings.className = "consent-settings";
+  settings.className = "analytics-consent-settings";
   settings.addEventListener("click", ask);
   document.body.append(settings);
   document.addEventListener("jobshell:lang", function () {

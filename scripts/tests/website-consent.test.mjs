@@ -82,3 +82,12 @@ test('every page loads consent.js and Pages may not inject the beacon on its own
   const headers = await readFile(new URL('../../website/_headers', import.meta.url), 'utf8');
   assert.match(headers, /Cache-Control: public, max-age=0, must-revalidate, no-transform/);
 });
+
+test('the banner classes do not collide with classes the pages already use', async () => {
+  const own = [...source.matchAll(/className = "([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(own.length > 0);
+  for (const name of ['index.html', 'privacy.html', 'install-macos.html', 'app/index.html', 'landing.css']) {
+    const text = await readFile(new URL(`../../website/${name}`, import.meta.url), 'utf8');
+    for (const cls of own) assert.doesNotMatch(text, new RegExp(`(class="[^"]*(?<![\\w-])|\\.)${cls}(?![\\w-])`), `${cls} in ${name}`);
+  }
+});
