@@ -148,3 +148,9 @@ test('rights requests work for every address sign-up accepts, without reaching a
   assert.equal(count(db, 'waitlist'), 1);
   assert.throws(() => rights('delete', 'not-an-address', query(db)));
 });
+
+test('the unsubscribe page loads its translations before applying them and loads no analytics', async () => {
+  const page = await readFile(new URL('website/unsubscribe.html', root), 'utf8');
+  const scripts = [...page.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(scripts, ['/i18n-extra.js', '/i18n.js', '/unsubscribe.js']);
+});
