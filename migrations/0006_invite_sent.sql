@@ -1,0 +1,1 @@
+ALTER TABLE waitlist ADD COLUMN invite_sent_at TEXT NOT NULL DEFAULT '';

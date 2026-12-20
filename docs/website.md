@@ -86,3 +86,8 @@ Preview locally: `node scripts/dev-website.mjs --seed-adherents 100`.
 ## Consent records and rights requests
 
 Apply `migrations/0005_consent_records.sql` **before** deploying code that sends campaigns or handles unsubscribes. The unsubscribe page loads no analytics, because its address carries a personal token. Rights requests, retention and recovery: [gdpr-requests.md](gdpr-requests.md).
+
+## Webinar invitation
+
+`node scripts/webinar-mail.mjs --template invite` (dry run: prints the text and `Adherents / Answered / Already invited / To write to`).
+It skips people who answered, were already invited, unsubscribed or withdrew webinar consent, and writes the time of each send to `waitlist.invite_sent_at` (migration `0006_invite_sent.sql`, apply before running). Add `--at <ISO time>` to have Resend send later (up to 30 days ahead; [Resend docs](https://resend.com/docs/dashboard/emails/schedule-email)) and `--send` to send. A scheduled message can be cancelled in the Resend dashboard; then clear the record with `UPDATE waitlist SET invite_sent_at = '' WHERE email = '...'`.
