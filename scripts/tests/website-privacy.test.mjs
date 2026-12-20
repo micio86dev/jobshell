@@ -212,3 +212,12 @@ test('--at hands the message to Resend to send later, and refuses a time in the 
   assert.match((await mail(db2, ['--template', 'invite', '--at', '2020-01-01T00:00:00Z', '--send'])).error.message, /--at/);
   assert.equal((await mail(db2, ['--template', 'invite', '--send'])).bodies[0].scheduled_at, undefined);
 });
+
+test('the invitation job sends once, on its own date, and only through the guarded script', async () => {
+  const job = await readFile(new URL('.github/workflows/webinar-invite.yml', root), 'utf8');
+  assert.match(job, /cron: '20 7 21 12 \*'/);
+  assert.match(job, /github\.event\.schedule == '20 7 21 12 \*'/);
+  assert.match(job, /node scripts\/webinar-mail\.mjs --template invite \$at --send/);
+  assert.match(job, /2026-12-21T08:00:00Z/);
+  assert.doesNotMatch(job, /--template final/);
+});
