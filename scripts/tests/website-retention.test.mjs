@@ -15,10 +15,10 @@ const add = (db, email, createdAt) =>
   db.prepare("INSERT INTO waitlist (name, email, role, created_at) VALUES ('N', ?, 'other', ?)").run(email, createdAt);
 const monthsAgo = (n) => new Date(Date.now() - n * 30.5 * 86400_000).toISOString();
 
-test('the purge deletes sign-ups older than 24 months and keeps the others', () => {
+test('the purge deletes sign-ups before they reach 24 months and keeps the others', () => {
   const db = database();
   add(db, 'old@example.com', monthsAgo(25));
-  add(db, 'recent@example.com', monthsAgo(23));
+  add(db, 'recent@example.com', monthsAgo(22));
   db.exec(read('scripts/sql/purge-waitlist.sql'));
   assert.deepEqual(db.prepare('SELECT email FROM waitlist').all().map((r) => r.email), ['recent@example.com']);
 });

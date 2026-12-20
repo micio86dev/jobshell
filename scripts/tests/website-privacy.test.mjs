@@ -1,0 +1,115 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { handleUnsubscribe } from '../../functions/_lib/unsubscribe.js';
+import { adminEmail } from '../../functions/_lib/webinar-email.js';
+import { rights } from '../gdpr.mjs';
+import { run } from '../webinar-mail.mjs';
+
+const root = new URL('../../', import.meta.url);
+
+async function database({ before = '' } = {}) {
+  const db = new DatabaseSync(':memory:');
+  for (const name of (await readdir(new URL('migrations/', root))).sort()) {
+    if (name.startsWith('0005')) db.exec(before);
+    db.exec(await readFile(new URL(`migrations/${name}`, root), 'utf8'));
+  }
+  return db;
+}
+const join = (db, email, publicListing = 0, createdAt = '2026-12-12T10:00:00.000Z') =>
+  db.prepare("INSERT INTO waitlist (name, email, role, created_at, public_listing, consent_version) VALUES ('Test', ?, 'other', ?, ?, 'v')").run(email, createdAt, publicListing);
+const answer = (db, email) =>
+  db.prepare("INSERT INTO webinar_availability (email, slots, consent_version, consent_at, created_at, updated_at) VALUES (?, '[]', 'v', '2026-12-12', '2026-12-12', '2026-12-12')").run(email);
+const row = (db, email) => db.prepare('SELECT * FROM waitlist WHERE email = ?').get(email);
+const count = (db, table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+// The D1 shape the Pages function uses.
+const d1 = (db) => ({ prepare: (sql) => ({ bind: (...args) => ({ run: async () => db.prepare(sql.replace(/\?\d+/g, '?')).run(...args) }) }) });
+const query = (db) => (sql) => db.prepare(sql).all();
+
+test('the admin notice carries no personal data and no choices', () => {
+  const message = adminEmail();
+  const all = `${message.subject}\n${message.html}\n${message.text}`;
+  assert.match(all, /risposta di disponibilità/);
+  assert.doesNotMatch(all, /@|Ruolo|Nota|Email|Fasce|2027/);
+});
+
+test('consent records: source, public consent time and token for old and new rows', async () => {
+  const db = await database({ before: "INSERT INTO waitlist (name, email, role, created_at, public_listing) VALUES ('Old', 'old@example.com', 'other', '2026-12-11T00:00:00.000Z', 1)" });
+  join(db, 'new@example.com', 1);
+  join(db, 'private@example.com', 0);
+  for (const email of ['old@example.com', 'new@example.com']) {
+    assert.equal(row(db, email).consent_source, 'website-form');
+    assert.equal(row(db, email).public_consent_at, row(db, email).created_at);
+    assert.match(row(db, email).unsubscribe_token, /^[0-9a-f]{32}$/);
+  }
+  assert.equal(row(db, 'private@example.com').public_consent_at, '');
+  assert.notEqual(row(db, 'old@example.com').unsubscribe_token, row(db, 'new@example.com').unsubscribe_token);
+});
+
+test('one-click unsubscribe marks only the token owner and never says who exists', async () => {
+  const db = await database();
+  join(db, 'a@example.com');
+  join(db, 'b@example.com');
+  const post = (token) => handleUnsubscribe(new Request(`https://jobshell.dev/api/unsubscribe?token=${token}`, { method: 'POST', body: 'List-Unsubscribe=One-Click' }), { DB: d1(db) });
+  assert.equal((await post(row(db, 'a@example.com').unsubscribe_token)).status, 200);
+  assert.equal((await post('0'.repeat(32))).status, 200);
+  assert.equal((await post("x' OR 1=1")).status, 400);
+  assert.notEqual(row(db, 'a@example.com').email_opt_out_at, '');
+  assert.equal(row(db, 'b@example.com').email_opt_out_at, '');
+  const get = await handleUnsubscribe(new Request('https://jobshell.dev/api/unsubscribe?token=' + 'a'.repeat(32)), { DB: d1(db) });
+  assert.equal(get.status, 303);
+  assert.equal(get.headers.get('location'), '/unsubscribe.html?token=' + 'a'.repeat(32));
+});
+
+test('campaigns skip people who unsubscribed and carry a one-click link', async () => {
+  const db = await database();
+  join(db, 'in@example.com');
+  join(db, 'out@example.com');
+  db.exec("UPDATE waitlist SET email_opt_out_at = '2026-12-20' WHERE email = 'out@example.com'");
+  const sent = [];
+  await run(['--template', 'invite', '--send'], { JOBSHELL_CONTACT_EMAIL: 'c@example.com', RESEND_API_KEY: 'k', RESEND_FROM_EMAIL: 'f@example.com' }, {
+    query: query(db), log: () => {}, sleep: async () => {}, ledgerPath: '/dev/null',
+    fetch: async (_url, init) => { sent.push(JSON.parse(init.body)); return new Response('{}', { status: 200 }); },
+  });
+  const token = row(db, 'in@example.com').unsubscribe_token;
+  assert.deepEqual(sent.map((m) => m.to), [['in@example.com']]);
+  assert.equal(sent[0].headers['List-Unsubscribe'].startsWith(`<https://jobshell.dev/api/unsubscribe?token=${token}>`), true);
+  assert.equal(sent[0].headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
+  assert.match(sent[0].text, new RegExp(`https://jobshell.dev/unsubscribe.html\\?token=${token}`));
+});
+
+test('rights requests: export, withdrawals and deletion touch only that person', async () => {
+  const db = await database();
+  for (const email of ['me@example.com', 'other@example.com']) { join(db, email, 1); answer(db, email); }
+  const exec = query(db);
+  const data = rights('export', 'ME@example.com', exec);
+  assert.equal(data.waitlist[0].email, 'me@example.com');
+  assert.equal(data.webinar.length, 1);
+  assert.equal(data.waitlist[0].unsubscribe_token, undefined);
+  rights('hide', 'me@example.com', exec);
+  assert.equal(row(db, 'me@example.com').public_listing, 0);
+  assert.notEqual(row(db, 'me@example.com').public_withdrawn_at, '');
+  rights('withdraw-webinar', 'me@example.com', exec);
+  assert.equal(count(db, 'webinar_availability'), 1);
+  assert.notEqual(row(db, 'me@example.com').webinar_withdrawn_at, '');
+  answer(db, 'me@example.com');
+  assert.equal(row(db, 'me@example.com').webinar_withdrawn_at, '');
+  rights('delete', 'me@example.com', exec);
+  assert.equal(row(db, 'me@example.com'), undefined);
+  assert.equal(count(db, 'waitlist'), 1);
+  assert.equal(count(db, 'webinar_availability'), 1);
+  assert.throws(() => rights('delete', "x@example.com' OR '1'='1", exec));
+});
+
+test('retention deletes before 24 months are reached, with no orphan webinar answer', async () => {
+  const db = await database();
+  const ago = (months) => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - months); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString(); };
+  join(db, 'expired@example.com', 0, ago(23));
+  join(db, 'kept@example.com', 0, ago(22));
+  answer(db, 'expired@example.com');
+  answer(db, 'kept@example.com');
+  db.exec(await readFile(new URL('scripts/sql/purge-waitlist.sql', root), 'utf8'));
+  assert.deepEqual(query(db)('SELECT email FROM waitlist').map((r) => r.email), ['kept@example.com']);
+  assert.deepEqual(query(db)('SELECT email FROM webinar_availability').map((r) => r.email), ['kept@example.com']);
+});

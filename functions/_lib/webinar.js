@@ -7,7 +7,7 @@ import { notifyAnswer } from './webinar-email.js';
 import { SLOTS, THRESHOLD, TIMEZONE } from './webinar-slots.js';
 
 /** The version of the consent text a person agreed to (see the privacy notice). */
-export const CONSENT_VERSION = '2026-12-18.2';
+export const CONSENT_VERSION = '2026-12-20.1';
 export const RATE_LIMIT = { max: 10, windowMs: 60 * 60 * 1000 };
 
 const SLOT_IDS = SLOTS.map((s) => s.id);

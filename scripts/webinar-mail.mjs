@@ -47,14 +47,19 @@ export async function run(argv, env, deps = {}) {
 
   const contact = env.JOBSHELL_CONTACT_EMAIL;
   if (!contact) throw new Error('set JOBSHELL_CONTACT_EMAIL');
-  const message = args.template === 'invite'
-    ? inviteEmail({ site: siteUrl(env), contact })
-    : finalEmail({ site: siteUrl(env), contact, slotId: args.slot });
+  const site = siteUrl(env);
+  const build = (unsubscribe) => args.template === 'invite'
+    ? inviteEmail({ site, contact, unsubscribe })
+    : finalEmail({ site, contact, slotId: args.slot, unsubscribe });
+  const message = build();
   if (args.send) {
     for (const name of ['RESEND_API_KEY', 'RESEND_FROM_EMAIL']) if (!env[name]) throw new Error(`set ${name}`);
   }
 
-  const recipients = args.to ? [args.to] : query('SELECT email FROM waitlist ORDER BY id').map((r) => r.email);
+  // People who unsubscribed are never selected.
+  const people = args.to ? [{ email: args.to }] : query("SELECT email, unsubscribe_token FROM waitlist WHERE email_opt_out_at = '' ORDER BY id");
+  const tokens = new Map(people.map((p) => [p.email, p.unsubscribe_token]));
+  const recipients = people.map((p) => p.email);
   log(`Subject: ${message.subject}\n\n${message.text}\n`);
   if (!args.send) {
     log(`DRY RUN: ${recipients.length} recipient(s), nothing sent. Add --send to send.`);
@@ -72,9 +77,14 @@ export async function run(argv, env, deps = {}) {
 
   let failed = 0;
   for (const [index, email] of pending.entries()) {
+    const token = tokens.get(email);
+    const mailto = `<mailto:${contact}?subject=unsubscribe>`;
+    const headers = token
+      ? { 'List-Unsubscribe': `<${site}/api/unsubscribe?token=${token}>, ${mailto}`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+      : { 'List-Unsubscribe': mailto };
     const status = await sendEmail(
       env,
-      { to: [email], ...message, headers: { 'List-Unsubscribe': `<mailto:${contact}?subject=unsubscribe>` } },
+      { to: [email], ...build(token ? `${site}/unsubscribe.html?token=${token}` : ''), headers },
       { fetch: deps.fetch, log, idempotencyKey: `webinar-${campaign}/${hashOf(email)}` },
     );
     if (status === 429) {

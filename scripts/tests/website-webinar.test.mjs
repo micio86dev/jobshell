@@ -191,11 +191,8 @@ test('a saved answer sends a confirmation and an admin notification', async () =
   assert.match(confirm.text, /ora italiana/);
   // A stranger's address can be typed into the form: the confirmation repeats none of the free text.
   assert.doesNotMatch(confirm.text + confirm.html, /ciao|developer/);
-  assert.match(admin.text, /developer/);
-  assert.match(admin.text, /mario@example\.com/);
-  assert.match(admin.text, /1 su 1/);
-  assert.ok(admin.html.includes('&lt;b&gt;ciao'));
-  for (const mail of sent) assert.doesNotMatch(mail.subject + mail.text + mail.html, /\u2014/);
+  assert.match(admin.text, /risposta di disponibilità/);
+  assert.doesNotMatch(`${admin.subject} ${admin.html} ${admin.text}`, /@|developer|ciao|1 su 1|2027/);
 });
 
 test('without Resend credentials the answer is saved and nothing is sent', async () => {

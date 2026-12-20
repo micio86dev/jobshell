@@ -37,7 +37,7 @@ test('without --send nothing is sent: it only counts the adherents and previews'
   const h = harness();
   await run(['--template', 'invite'], env, h.deps);
   assert.equal(h.sent.length, 0);
-  assert.deepEqual(h.queries, ['SELECT email FROM waitlist ORDER BY id']);
+  assert.deepEqual(h.queries, ["SELECT email, unsubscribe_token FROM waitlist WHERE email_opt_out_at = '' ORDER BY id"]);
   assert.match(h.out.join('\n'), /DRY RUN.*2 recipient/);
   assert.match(h.out.join('\n'), /Scegli quando puoi partecipare/);
   assert.doesNotMatch(h.out.join('\n'), /a@x\.it/);

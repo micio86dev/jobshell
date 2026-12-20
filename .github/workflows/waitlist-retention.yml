@@ -1,12 +1,12 @@
 name: waitlist-retention
 
-# The privacy notice promises that sign-ups are deleted 24 months after they were made.
+# The privacy notice promises that sign-ups are kept no longer than 24 months.
 # This job keeps that promise. Needs the repository secret CLOUDFLARE_API_TOKEN (D1: edit) and the
 # variables CLOUDFLARE_ACCOUNT_ID and D1_DATABASE_NAME.
 
 on:
   schedule:
-    - cron: '17 3 1 * *'
+    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
           node-version: 24
       - name: Install Wrangler
         run: npm install --global wrangler@4
-      - name: Delete sign-ups older than 24 months
+      - name: Delete sign-ups older than 23 months
         run: |
           test -n "$D1_DATABASE_NAME" || { echo "the variable D1_DATABASE_NAME is not set" >&2; exit 1; }
           wrangler d1 execute "$D1_DATABASE_NAME" --remote --file scripts/sql/purge-waitlist.sql

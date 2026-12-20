@@ -83,3 +83,6 @@ reached yet are written to. Do not delete the file while a campaign is incomplet
 
 Preview locally: `node scripts/dev-website.mjs --seed-adherents 100`.
 
+## Consent records and rights requests
+
+Apply `migrations/0005_consent_records.sql` **before** deploying code that sends campaigns or handles unsubscribes. The unsubscribe page loads no analytics, because its address carries a personal token. Rights requests, retention and recovery: [gdpr-requests.md](gdpr-requests.md).
