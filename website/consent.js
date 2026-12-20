@@ -1,15 +1,15 @@
-// Cloudflare Web Analytics runs only after the visitor accepts it. The choice is the only thing the
-// site stores in the browser, and it is asked again after six months.
+// Cloudflare Web Analytics runs unless the visitor turns it off under "Statistics preferences".
+// The opt-out is the only thing the site stores in the browser. Legal assessment:
+// docs/website-analytics-assessment.md.
 (function () {
   var KEY = "jobshell.analytics";
-  var MAX_AGE = 183 * 24 * 60 * 60 * 1000;
   var BEACON = "https://static.cloudflareinsights.com/beacon.min.js";
   var TOKEN = "19ffb7b6e9ad4b5aa2614aa9f9a6798d";
 
   var TEXT = {
-    it: { label: "Statistiche", text: "Possiamo contare visite e pagine viste con Cloudflare Web Analytics? Lo facciamo solo se accetti.", more: "Informativa privacy", accept: "Accetta", reject: "Rifiuta", settings: "Preferenze statistiche" },
-    en: { label: "Statistics", text: "May we count visits and page views with Cloudflare Web Analytics? We only do it if you accept.", more: "Privacy notice", accept: "Accept", reject: "Reject", settings: "Statistics preferences" },
-    es: { label: "Estadísticas", text: "¿Podemos contar visitas y páginas vistas con Cloudflare Web Analytics? Solo lo hacemos si aceptas.", more: "Política de privacidad", accept: "Aceptar", reject: "Rechazar", settings: "Preferencias de estadísticas" },
+    it: { label: "Statistiche", on: "Le statistiche aggregate su visite e pagine viste sono attive.", off: "Le statistiche sono disattivate in questo browser.", more: "Informativa privacy", turnOff: "Disattiva", turnOn: "Attiva", close: "Chiudi", settings: "Preferenze statistiche" },
+    en: { label: "Statistics", on: "Aggregate statistics on visits and page views are on.", off: "Statistics are off in this browser.", more: "Privacy notice", turnOff: "Turn off", turnOn: "Turn on", close: "Close", settings: "Statistics preferences" },
+    es: { label: "Estadísticas", on: "Las estadísticas agregadas de visitas y páginas vistas están activadas.", off: "Las estadísticas están desactivadas en este navegador.", more: "Política de privacidad", turnOff: "Desactivar", turnOn: "Activar", close: "Cerrar", settings: "Preferencias de estadísticas" },
   };
 
   var CSS = ".analytics-consent{position:fixed;left:16px;right:16px;bottom:16px;z-index:50;max-width:560px;margin:0 auto;padding:16px 18px;border-radius:12px;border:1px solid #8886;background:Canvas;color:CanvasText;box-shadow:0 12px 32px -12px #0008;font-size:.95rem}" +
@@ -30,18 +30,21 @@
     return node;
   }
 
-  // A blocked or full storage only means the question is asked again.
-  function read() {
+  // Kept in memory too, so the choice holds on this page when storage is blocked.
+  var off = false;
+
+  // "reject" is what the earlier consent banner stored: it stays an opt-out.
+  function optedOut() {
     try {
-      var saved = JSON.parse(localStorage.getItem(KEY));
-      return saved && Date.now() - saved.at < MAX_AGE ? saved.choice : null;
+      var saved = String(localStorage.getItem(KEY));
+      return saved === "off" || saved.indexOf('"reject"') !== -1;
     } catch (error) {
-      return null;
+      return false;
     }
   }
 
   function load() {
-    if (loaded) return;
+    if (loaded || off) return;
     loaded = true;
     var script = el("script");
     script.type = "module";
@@ -50,16 +53,24 @@
     document.body.append(script);
   }
 
-  function choose(choice) {
+  function choose(enabled) {
+    off = !enabled;
+    var saved = true;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ choice: choice, at: Date.now() }));
+      if (enabled) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, "off");
     } catch (error) {
-      // Nothing to do: see read().
+      // Storage is blocked: the choice lasts until the page is left.
+      saved = false;
     }
     close();
-    if (choice === "accept") load();
-    // A script already running cannot be unloaded: start the page again without it.
-    else if (loaded) location.reload();
+    if (enabled) load();
+    else if (loaded) {
+      // A running script cannot be unloaded and would report once more as the page goes away.
+      navigator.sendBeacon = function () { return true; };
+      // Without the stored opt-out a reload would start the statistics again.
+      if (saved) location.reload();
+    }
   }
 
   function close() {
@@ -74,17 +85,18 @@
     banner.className = "analytics-consent";
     banner.setAttribute("role", "dialog");
     banner.setAttribute("aria-label", t.label);
-    var text = el("p", t.text + " ");
+    var text = el("p", (off ? t.off : t.on) + " ");
     var link = el("a", t.more);
     link.href = "/privacy.html";
     text.append(link);
     var actions = el("div");
-    [["reject", t.reject], ["accept", t.accept]].forEach(function (option) {
-      var button = el("button", option[1]);
-      button.type = "button";
-      button.addEventListener("click", function () { choose(option[0]); });
-      actions.append(button);
-    });
+    var toggle = el("button", off ? t.turnOn : t.turnOff);
+    toggle.type = "button";
+    toggle.addEventListener("click", function () { choose(off); });
+    var done = el("button", t.close);
+    done.type = "button";
+    done.addEventListener("click", close);
+    actions.append(toggle, done);
     banner.append(text, actions);
     document.body.append(banner);
   }
@@ -101,7 +113,6 @@
     if (banner) ask();
   });
 
-  var saved = read();
-  if (saved === "accept") load();
-  else if (saved === null) ask();
+  off = optedOut();
+  load();
 })();
