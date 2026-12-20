@@ -19,6 +19,7 @@
 
   var banner = null;
   var loaded = false;
+  var send = null;
 
   function words() {
     return TEXT[String(document.documentElement.lang).slice(0, 2)] || TEXT.it;
@@ -64,9 +65,13 @@
       saved = false;
     }
     close();
-    if (enabled) load();
+    if (enabled) {
+      if (send) navigator.sendBeacon = send;
+      load();
+    }
     else if (loaded) {
       // A running script cannot be unloaded and would report once more as the page goes away.
+      send = navigator.sendBeacon;
       navigator.sendBeacon = function () { return true; };
       // Without the stored opt-out a reload would start the statistics again.
       if (saved) location.reload();

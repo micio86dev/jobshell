@@ -68,6 +68,10 @@ test('with storage blocked, opting out silences the page without reloading the b
   assert.equal(page.beacons().length, 1);
   page.leave();
   assert.equal(page.sends(), 0);
+  page.click('Statistics preferences');
+  page.click('Turn on');
+  page.leave();
+  assert.equal(page.sends(), 1);
 });
 
 test('opting back in loads the beacon again and removes the preference', () => {
