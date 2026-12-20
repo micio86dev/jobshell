@@ -44,7 +44,7 @@ Without a D1 binding the API keeps sign-ups in memory: nothing is persisted and 
 
 The CSP in `website/_headers` allows same-origin scripts, styles and `fetch`, plus the two Cloudflare Web Analytics origins (`static.cloudflareinsights.com` for the script, `cloudflareinsights.com` for the beacon).
 
-The beacon is loaded by `website/consent.js` only after the visitor accepts; `Cache-Control: no-transform` stops Cloudflare from injecting it on its own.
+The beacon is loaded by `website/consent.js` by default, unless the visitor turned it off under "Statistics preferences" (see [the assessment](website-analytics-assessment.md)). Keep Cloudflare's automatic injection disabled: it ignores the opt-out.
 
 ## First webinar availability
 
@@ -83,3 +83,6 @@ reached yet are written to. Do not delete the file while a campaign is incomplet
 
 Preview locally: `node scripts/dev-website.mjs --seed-adherents 100`.
 
+## Consent records and rights requests
+
+Apply `migrations/0005_consent_records.sql` **before** deploying code that sends campaigns or handles unsubscribes. The unsubscribe page loads no analytics, because its address carries a personal token. Rights requests, retention and recovery: [gdpr-requests.md](gdpr-requests.md).
