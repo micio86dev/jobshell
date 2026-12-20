@@ -13,7 +13,7 @@ const escapeHtml = (value) =>
   String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 // One layout for every message: paragraphs, an optional list, one button, an optional footer.
-function compose(subject, { lines, items = [], after = [], button, url, footer = '' }) {
+function compose(subject, { lines, items = [], after = [], button, url, footer = '', unsubscribe = '' }) {
   const paragraph = (line) => `<p>${escapeHtml(line)}</p>`;
   const list = items.length ? `<ul>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join('')}</ul>` : '';
   const html = [
@@ -25,9 +25,10 @@ function compose(subject, { lines, items = [], after = [], button, url, footer =
       ? `<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#1f6f4a;color:#ffffff;padding:14px 22px;border-radius:10px;text-decoration:none;font-weight:600">${escapeHtml(button)}</a></p>`
       : '',
     footer ? `<p style="font-size:13px;color:#5c5c57">${escapeHtml(footer)}</p>` : '',
+    unsubscribe ? `<p style="font-size:13px"><a href="${escapeHtml(unsubscribe)}">Disiscriviti</a></p>` : '',
     '</div>',
   ].join('');
-  const text = [...lines, ...items.map((i) => `- ${i}`), ...after, button ? `${button}: ${url}` : '', footer]
+  const text = [...lines, ...items.map((i) => `- ${i}`), ...after, button ? `${button}: ${url}` : '', footer, unsubscribe ? `Disiscriviti: ${unsubscribe}` : '']
     .filter(Boolean)
     .join('\n\n');
   return { subject, html, text };
@@ -48,12 +49,13 @@ export function confirmationEmail({ site, slots, updated }) {
   });
 }
 
-export function adminEmail({ entry, updated, aggregate }) {
-  const top = aggregate.slots.filter((s) => s.count > 0).slice(0, 3);
-  return compose(updated ? 'Webinar: risposta aggiornata' : 'Webinar: nuova risposta', {
-    lines: [`Ruolo: ${entry.role}`, `Email: ${entry.email}`, `Nota: ${entry.note || 'nessuna'}`, 'Fasce scelte (ora italiana):'],
-    items: entry.slots.map(slotLabel),
-    after: ['Le fasce più richieste finora:', ...top.map((s) => `${slotLabel(s.id)}: ${s.count} su ${aggregate.responses}`)],
+/**
+ * Tells the maintainer that an answer arrived, and nothing else: no address, choices, note or role,
+ * so no personal data reaches the maintainer's mailbox. Read answers with scripts/webinar-export.mjs.
+ */
+export function adminEmail() {
+  return compose('Jobshell: nuova risposta di disponibilità', {
+    lines: ['È stata ricevuta una risposta di disponibilità per il webinar.'],
   });
 }
 
@@ -61,7 +63,7 @@ const whyYouGetIt = (contact) =>
   `Ricevi questa email perché sei nella lista d'attesa di Jobshell. Se non vuoi più riceverne, scrivi a ${contact} e ti cancelliamo.`;
 
 /** To adherents, once the threshold is reached. Sent only by scripts/webinar-mail.mjs. */
-export function inviteEmail({ site, contact }) {
+export function inviteEmail({ site, contact, unsubscribe }) {
   return compose('Siamo in 100: quando puoi partecipare al primo webinar di Jobshell?', {
     lines: [
       'Siamo arrivati a 100 aderenti: Alessandro, come MicioDev, terrà il primo webinar dopo il 7 gennaio 2027, di pomeriggio o sera, senza fare tardi.',
@@ -70,11 +72,12 @@ export function inviteEmail({ site, contact }) {
     button: 'Scegli quando puoi partecipare',
     url: webinarUrl(site),
     footer: whyYouGetIt(contact),
+    unsubscribe,
   });
 }
 
 /** The chosen date. Sent only by scripts/webinar-mail.mjs, never by a public request. */
-export function finalEmail({ site, contact, slotId }) {
+export function finalEmail({ site, contact, slotId, unsubscribe }) {
   const label = slotLabel(slotId);
   if (!label) throw new Error(`unknown slot "${slotId}"`);
   return compose('La data del primo webinar di Jobshell', {
@@ -82,6 +85,7 @@ export function finalEmail({ site, contact, slotId }) {
     button: 'Vai a jobshell.dev',
     url: webinarUrl(site),
     footer: whyYouGetIt(contact),
+    unsubscribe,
   });
 }
 
@@ -107,13 +111,13 @@ export async function sendEmail(env, message, { fetch = globalThis.fetch, log = 
 }
 
 /** Confirmation and admin notification for one saved answer. */
-export async function notifyAnswer(env, { entry, updated, aggregate }, options = {}) {
+export async function notifyAnswer(env, { entry, updated }, options = {}) {
   const log = options.log ?? console.error;
   if (!env?.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) {
     log('webinar email skipped: Resend is not configured');
     return;
   }
   const messages = [{ to: [entry.email], ...confirmationEmail({ site: siteUrl(env), slots: entry.slots, updated }) }];
-  if (env.JOBSHELL_ADMIN_EMAIL) messages.push({ to: [env.JOBSHELL_ADMIN_EMAIL], ...adminEmail({ entry, updated, aggregate }) });
+  if (env.JOBSHELL_ADMIN_EMAIL) messages.push({ to: [env.JOBSHELL_ADMIN_EMAIL], ...adminEmail() });
   await Promise.all(messages.map((message) => sendEmail(env, message, options)));
 }
