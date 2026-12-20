@@ -38,9 +38,13 @@
   function optedOut() {
     try {
       var saved = String(localStorage.getItem(KEY));
-      return saved === "off" || saved.indexOf('"reject"') !== -1;
-    } catch (error) {
+      if (saved === "off" || saved.indexOf('"reject"') !== -1) return true;
+      // A browser that cannot keep an opt-out gets no statistics. The probe is removed at once.
+      localStorage.setItem(KEY + ".probe", "1");
+      localStorage.removeItem(KEY + ".probe");
       return false;
+    } catch (error) {
+      return true;
     }
   }
 

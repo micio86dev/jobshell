@@ -60,18 +60,20 @@ test('opting out stores only that preference, silences the running beacon and re
   assert.equal(next.banner(), 0);
 });
 
-test('with storage blocked, opting out silences the page without reloading the beacon back', () => {
-  const page = open({ get() {}, set() { throw new Error('blocked'); }, delete() {} });
-  page.click('Statistics preferences');
-  page.click('Turn off');
-  assert.equal(page.reloads(), 0);
-  assert.equal(page.beacons().length, 1);
-  page.leave();
-  assert.equal(page.sends(), 0);
-  page.click('Statistics preferences');
-  page.click('Turn on');
-  page.leave();
-  assert.equal(page.sends(), 1);
+test('when a choice could not be remembered, statistics stay off until turned on for the page', () => {
+  const unwritable = { get() {}, set() { throw new Error('blocked'); }, delete() {} };
+  const unreadable = { get() { throw new Error('blocked'); }, set() {}, delete() {} };
+  for (const store of [unwritable, unreadable]) {
+    const page = open(store);
+    assert.equal(page.beacons().length, 0);
+    page.click('Statistics preferences');
+    page.click('Turn on');
+    assert.equal(page.beacons().length, 1);
+    page.click('Statistics preferences');
+    page.click('Turn off');
+    page.leave();
+    assert.equal(page.sends(), 0);
+  }
 });
 
 test('opting back in loads the beacon again and removes the preference', () => {
