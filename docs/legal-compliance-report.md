@@ -15,6 +15,8 @@ technical check, not legal advice.
   through `scripts/gdpr.mjs`, because wrangler is not logged in on this machine.
 - Unsubscribe page loads no analytics. CSP errors: none.
 
+- Legal notice shows the owner's tax ID (from the deploy variable), on `/privacy` only.
+
 ## Verified by tests only
 - Admin notice has no personal data. The webinar form is closed (92 of 100 adherents), so no answer,
   confirmation or notice was sent in production. Resend secrets were not checked.
@@ -25,7 +27,6 @@ technical check, not legal advice.
 |---|---|
 | **Automatic deletion fails**: retention run 50612429092 ended with `Authentication error [code: 10000]` | Give the GitHub secret `CLOUDFLARE_API_TOKEN` the permission D1: Edit, then run the workflow. The first record expires in November 2028 |
 | Scheduled jobs run from `main`, which still has the monthly 24-month purge | Merge the branch |
-| **NIF missing** from the legal notice (LSSI art. 10.1.e) | Provide the exact value; it goes in the variable `JOBSHELL_CONTROLLER_TAX_ID` |
 | Registry, professional-title and authorisation data (art. 10.1.b-d) | Say whether any applies |
 | Rate limiting is per Worker instance only; no WAF rule was checked or changed | Decide on a Cloudflare rate-limiting rule |
 | MFA and audit logs on Cloudflare, GitHub, Resend and the mailbox: not verified | Check each account |
