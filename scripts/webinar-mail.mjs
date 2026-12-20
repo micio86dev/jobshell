@@ -57,9 +57,12 @@ export async function run(argv, env, deps = {}) {
   }
 
   // People who unsubscribed or withdrew webinar consent are never written to, --to included.
-  const listed = query('SELECT email, unsubscribe_token, email_opt_out_at, webinar_withdrawn_at FROM waitlist ORDER BY id');
+  // A test message looks up that one address only (quotes doubled: wrangler takes no parameters).
+  const test = args.to?.trim().toLowerCase();
+  const only = test ? ` WHERE email = '${test.replaceAll("'", "''")}'` : '';
+  const listed = query(`SELECT email, unsubscribe_token, email_opt_out_at, webinar_withdrawn_at FROM waitlist${only} ORDER BY id`);
   const allowed = (p) => !p.email_opt_out_at && !p.webinar_withdrawn_at;
-  const match = args.to && listed.find((p) => p.email === args.to.trim().toLowerCase());
+  const match = test && listed.find((p) => p.email === test);
   let people = listed.filter(allowed);
   if (args.to) people = match && !allowed(match) ? [] : [{ email: args.to, unsubscribe_token: match?.unsubscribe_token }];
   const tokens = new Map(people.map((p) => [p.email, p.unsubscribe_token]));

@@ -53,11 +53,12 @@ test('--send writes to each adherent separately, with unsubscribe and an idempot
   assert.ok(keys.every((k) => k.startsWith('webinar-invite/') && !k.includes('@')));
 });
 
-test('--to sends only to the test address and reads no adherent', async () => {
+test('--to sends only to the test address and looks up that address only', async () => {
   const h = harness();
   await run(['--template', 'invite', '--to', 'me@x.it', '--send'], env, h.deps);
   assert.deepEqual(h.sent.map((m) => m.body.to), [['me@x.it']]);
-  assert.equal(h.queries.length, 0);
+  assert.equal(h.queries.length, 1);
+  assert.match(h.queries[0], / WHERE email = '[^']+' ORDER BY id$/);
 });
 
 test('the final announcement needs a known slot', async () => {
