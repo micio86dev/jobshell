@@ -20,9 +20,9 @@ User's wording, verbatim:
 
 ## Tasks
 
-- [ ] T1 S2 generic admin notice (inline)
-- [ ] T2 S3, S4 migration 0005, unsubscribe, withdrawal state, retention (inline; risk item 1: additive migration on stored data)
-- [ ] T3 S5 rights export and deletion script and procedure (inline)
+- [x] T1 S2 generic admin notice (inline)
+- [x] T2 S3, S4 migration 0005, unsubscribe, withdrawal state, retention (inline; risk item 1: additive migration on stored data)
+- [x] T3 S5 rights export and deletion script and procedure (inline)
 - [ ] T4 S9, S6, S3, S8 privacy text and compliance report (inline)
 - [ ] T5 S1, S7, S10 migrate, deploy, live verification; independent verifier before deploy
 
@@ -30,3 +30,5 @@ User's wording, verbatim:
 
 - L1 2026-12-20: request as quoted in Specs.
 - L2 Baseline: production D1 `jobshell-waitlist` (region ENAM) has 92 waitlist rows, 0 webinar rows, oldest 2026-12-11. Admin email carries role, email, note, slots. No withdrawal state, no one-click unsubscribe. No run of `waitlist-retention` listed. `JOBSHELL_CONTROLLER_TAX_ID` is not set.
+- L3 2026-12-20: "Use my exact NIF/NIE I provided in chat for LSSI legal notice only." None found in this session; asked the owner.
+- L4 T1-T3 in 3882401; native review approved after a4ae1d1 (blocked-storage opt-out). Independent verifier blockers (webinar withdrawal ignored by campaigns, rights script rejected valid addresses) fixed in the next commit.

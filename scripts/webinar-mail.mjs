@@ -56,8 +56,12 @@ export async function run(argv, env, deps = {}) {
     for (const name of ['RESEND_API_KEY', 'RESEND_FROM_EMAIL']) if (!env[name]) throw new Error(`set ${name}`);
   }
 
-  // People who unsubscribed are never selected.
-  const people = args.to ? [{ email: args.to }] : query("SELECT email, unsubscribe_token FROM waitlist WHERE email_opt_out_at = '' ORDER BY id");
+  // People who unsubscribed or withdrew webinar consent are never written to, --to included.
+  const listed = query('SELECT email, unsubscribe_token, email_opt_out_at, webinar_withdrawn_at FROM waitlist ORDER BY id');
+  const allowed = (p) => !p.email_opt_out_at && !p.webinar_withdrawn_at;
+  const match = args.to && listed.find((p) => p.email === args.to.trim().toLowerCase());
+  let people = listed.filter(allowed);
+  if (args.to) people = match && !allowed(match) ? [] : [{ email: args.to, unsubscribe_token: match?.unsubscribe_token }];
   const tokens = new Map(people.map((p) => [p.email, p.unsubscribe_token]));
   const recipients = people.map((p) => p.email);
   log(`Subject: ${message.subject}\n\n${message.text}\n`);

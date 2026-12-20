@@ -8,16 +8,17 @@
 //   node scripts/gdpr.mjs withdraw-webinar person@example.com       webinar consent withdrawn
 //   node scripts/gdpr.mjs unsubscribe person@example.com            no more campaign emails
 import { pathToFileURL } from 'node:url';
+import { EMAIL_RE } from '../functions/_lib/waitlist.js';
 import { d1Query } from './d1-query.mjs';
 
-// Only a plain address is accepted, so nothing but an email can reach the SQL string.
-const PLAIN_EMAIL = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 export function rights(action, address, query) {
   const email = String(address ?? '').trim().toLowerCase();
-  if (!PLAIN_EMAIL.test(email)) throw new Error('give one plain email address');
-  const where = `WHERE email = '${email}'`;
+  // The same rule as sign-up, so everyone who could join can be exported or deleted.
+  if (!EMAIL_RE.test(email) || email.length > 254) throw new Error('give one email address');
+  // wrangler takes no bound parameters: the address is a SQL string literal with quotes doubled.
+  const where = `WHERE email = '${email.replaceAll("'", "''")}'`;
   const found = () => query(`SELECT COUNT(*) AS n FROM waitlist ${where}`)[0].n;
   if (action === 'export') {
     // The unsubscribe token is a credential, not information about the person.

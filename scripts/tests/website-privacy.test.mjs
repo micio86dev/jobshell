@@ -113,3 +113,38 @@ test('retention deletes before 24 months are reached, with no orphan webinar ans
   assert.deepEqual(query(db)('SELECT email FROM waitlist').map((r) => r.email), ['kept@example.com']);
   assert.deepEqual(query(db)('SELECT email FROM webinar_availability').map((r) => r.email), ['kept@example.com']);
 });
+
+const send = async (db, argv) => {
+  const sent = [];
+  await run(argv, { JOBSHELL_CONTACT_EMAIL: 'c@example.com', RESEND_API_KEY: 'k', RESEND_FROM_EMAIL: 'f@example.com' }, {
+    query: query(db), log: () => {}, sleep: async () => {}, ledgerPath: '/dev/null',
+    fetch: async (_url, init) => { sent.push(JSON.parse(init.body).to[0]); return new Response('{}', { status: 200 }); },
+  });
+  return sent;
+};
+
+test('campaigns never reach someone who withdrew webinar consent or unsubscribed, even with --to', async () => {
+  const db = await database();
+  for (const email of ['in@example.com', 'gone@example.com', 'off@example.com']) join(db, email);
+  answer(db, 'gone@example.com');
+  rights('withdraw-webinar', 'gone@example.com', query(db));
+  rights('unsubscribe', 'off@example.com', query(db));
+  assert.deepEqual(await send(db, ['--template', 'invite', '--send']), ['in@example.com']);
+  assert.deepEqual(await send(db, ['--template', 'final', '--slot', '2027-01-12-19', '--send']), ['in@example.com']);
+  for (const email of ['gone@example.com', 'OFF@example.com']) {
+    assert.deepEqual(await send(db, ['--template', 'invite', '--to', email, '--send']), []);
+  }
+  assert.deepEqual(await send(db, ['--template', 'invite', '--to', 'me@example.org', '--send']), ['me@example.org']);
+});
+
+test('rights requests work for every address sign-up accepts, without reaching anyone else', async () => {
+  const db = await database();
+  for (const email of ["o'brien@example.com", 'josé@example.com', 'other@example.com']) join(db, email);
+  assert.equal(rights('export', "O'Brien@example.com", query(db)).waitlist.length, 1);
+  rights('delete', "o'brien@example.com", query(db));
+  rights('delete', 'josé@example.com', query(db));
+  assert.deepEqual(query(db)('SELECT email FROM waitlist').map((r) => r.email), ['other@example.com']);
+  assert.deepEqual(rights('delete', "x'or'1'='1@example.com", query(db)), { action: 'delete', matched: 0 });
+  assert.equal(count(db, 'waitlist'), 1);
+  assert.throws(() => rights('delete', 'not-an-address', query(db)));
+});
