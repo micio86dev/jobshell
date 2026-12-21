@@ -154,3 +154,95 @@ test('the unsubscribe page loads its translations before applying them and loads
   const scripts = [...page.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(scripts, ['/i18n-extra.js', '/i18n.js', '/unsubscribe.js']);
 });
+
+const mailEnv = { JOBSHELL_CONTACT_EMAIL: 'c@example.com', RESEND_API_KEY: 'k', RESEND_FROM_EMAIL: 'f@example.com' };
+// Runs the mail script on a database; returns what Resend received and what the script printed.
+async function mail(db, argv, status = 200) {
+  const bodies = [];
+  const out = [];
+  let error = null;
+  try {
+    await run(argv, mailEnv, {
+      query: query(db), log: (line) => out.push(line), sleep: async () => {}, ledgerPath: '/dev/null',
+      fetch: async (_url, init) => { bodies.push(JSON.parse(init.body)); return new Response('{}', { status }); },
+    });
+  } catch (e) { error = e; }
+  return { to: bodies.map((b) => b.to[0]), bodies, out, error };
+}
+
+test('the invite skips people who answered or were invited, and records each send in the database', async () => {
+  const db = await database();
+  for (const email of ['new@example.com', 'answered@example.com', 'invited@example.com', 'new2@example.com']) join(db, email);
+  answer(db, 'answered@example.com');
+  db.exec("UPDATE waitlist SET invite_sent_at = '2026-12-20T10:00:00.000Z' WHERE email = 'invited@example.com'");
+  const first = await mail(db, ['--template', 'invite', '--send']);
+  assert.deepEqual(first.to, ['new@example.com', 'new2@example.com']);
+  assert.ok(first.out.includes('Adherents: 4. Answered: 1. Already invited: 1. To write to: 2.'));
+  for (const email of ['new@example.com', 'new2@example.com']) assert.match(row(db, email).invite_sent_at, /^2\d{3}-/);
+  assert.equal(row(db, 'answered@example.com').invite_sent_at, '');
+  assert.equal(row(db, 'invited@example.com').invite_sent_at, '2026-12-20T10:00:00.000Z');
+  assert.deepEqual((await mail(db, ['--template', 'invite', '--send'])).to, []);
+});
+
+test('the final announcement ignores the invite record and never writes it', async () => {
+  const db = await database();
+  for (const email of ['a@example.com', 'b@example.com']) join(db, email);
+  answer(db, 'b@example.com');
+  db.exec("UPDATE waitlist SET invite_sent_at = '2026-12-20T10:00:00.000Z' WHERE email = 'a@example.com'");
+  assert.deepEqual((await mail(db, ['--template', 'final', '--slot', '2027-01-12-19', '--send'])).to, ['a@example.com', 'b@example.com']);
+  assert.equal(row(db, 'b@example.com').invite_sent_at, '');
+});
+
+test('a failed send is not recorded, and a test message never is', async () => {
+  const db = await database();
+  join(db, 'a@example.com');
+  assert.ok((await mail(db, ['--template', 'invite', '--send'], 500)).error);
+  assert.equal(row(db, 'a@example.com').invite_sent_at, '');
+  assert.deepEqual((await mail(db, ['--template', 'invite', '--to', 'a@example.com', '--send'])).to, ['a@example.com']);
+  assert.equal(row(db, 'a@example.com').invite_sent_at, '');
+});
+
+test('--at hands the message to Resend to send later, and refuses a time in the past', async () => {
+  const db = await database();
+  join(db, 'a@example.com');
+  const later = new Date(Date.now() + 86400_000).toISOString();
+  assert.equal((await mail(db, ['--template', 'invite', '--at', later, '--send'])).bodies[0].scheduled_at, later);
+  const db2 = await database();
+  join(db2, 'a@example.com');
+  assert.match((await mail(db2, ['--template', 'invite', '--at', '2020-01-01T00:00:00Z', '--send'])).error.message, /--at/);
+  assert.equal((await mail(db2, ['--template', 'invite', '--send'])).bodies[0].scheduled_at, undefined);
+});
+
+test('the invitation job sends once, on its own date, and only through the guarded script', async () => {
+  const job = await readFile(new URL('.github/workflows/webinar-invite.yml', root), 'utf8');
+  assert.match(job, /cron: '20 7 21 12 \*'/);
+  assert.match(job, /github\.event\.schedule == '20 7 21 12 \*'/);
+  assert.match(job, /node scripts\/webinar-mail\.mjs --template invite \$at --send/);
+  assert.match(job, /2026-12-21T08:00:00Z/);
+  assert.doesNotMatch(job, /--template final/);
+});
+
+test('if the invitation cannot be recorded in the database, nothing is sent to that person', async () => {
+  const db = await database();
+  join(db, 'a@example.com');
+  const bodies = [];
+  const real = query(db);
+  await assert.rejects(run(['--template', 'invite', '--send'], mailEnv, {
+    query: (sql) => { if (sql.startsWith('UPDATE')) throw new Error('D1 down'); return real(sql); },
+    log: () => {}, sleep: async () => {}, ledgerPath: '/dev/null',
+    fetch: async (_url, init) => { bodies.push(init); return new Response('{}', { status: 200 }); },
+  }), /D1 down|not sent/);
+  assert.equal(bodies.length, 0);
+  assert.equal(row(db, 'a@example.com').invite_sent_at, '');
+});
+
+test('when a send ends with an unknown outcome, the mark stays so nobody is written to twice', async () => {
+  const db = await database();
+  join(db, 'a@example.com');
+  await assert.rejects(run(['--template', 'invite', '--send'], mailEnv, {
+    query: query(db), log: () => {}, sleep: async () => {}, ledgerPath: '/dev/null',
+    fetch: async () => { throw new Error('socket hang up'); },
+  }));
+  assert.match(row(db, 'a@example.com').invite_sent_at, /^2\d{3}-/);
+  assert.deepEqual((await mail(db, ['--template', 'invite', '--send'])).to, []);
+});

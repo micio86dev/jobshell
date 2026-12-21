@@ -15,6 +15,7 @@ const DICT = {
   'goal.progress': '{n} su {goal} aderenti',
   'goal.left': 'ne mancano {left}',
   'goal.reached': 'Obiettivo raggiunto',
+  'goal.total': '{n} aderenti',
   'share.title': 'Jobshell',
   'share.text': 'Entra anche tu',
   'ok.copied': 'Link copiato',
@@ -204,6 +205,7 @@ test('the goal progress follows the real counter and never exceeds the bar', asy
   assert.equal(page.get('goal-track').getAttribute('aria-valuenow'), '37');
   const done = mount({ stats: stats(120) });
   await settle();
+  assert.equal(done.get('goal-count').textContent, '120 aderenti');
   assert.equal(done.get('goal-bar').style.width, '100%');
   assert.equal(done.get('goal-left').textContent, DICT['goal.reached']);
 });

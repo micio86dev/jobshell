@@ -4,7 +4,8 @@
 //
 //   node scripts/webinar-mail.mjs --template invite                       dry run: count + preview
 //   node scripts/webinar-mail.mjs --template invite --to you@x.it --send  one test message
-//   node scripts/webinar-mail.mjs --template invite --send                every adherent
+//   node scripts/webinar-mail.mjs --template invite --send                adherents who have not answered or been invited
+//   node scripts/webinar-mail.mjs --template invite --at 2026-12-22T18:30:00+01:00 --send   same, sent by Resend at that time
 //   node scripts/webinar-mail.mjs --template final --slot 2027-01-12-19 --send
 //
 // Needs RESEND_API_KEY, RESEND_FROM_EMAIL, JOBSHELL_CONTACT_EMAIL (unsubscribe requests),
@@ -21,7 +22,7 @@ import { d1Query } from './d1-query.mjs';
 // Resend allows two requests per second by default.
 const DELAY_MS = 600;
 const LEDGER = fileURLToPath(new URL('../.webinar-sent.log', import.meta.url));
-const VALUE_FLAGS = ['--template', '--slot', '--to'];
+const VALUE_FLAGS = ['--template', '--slot', '--to', '--at'];
 
 function parse(argv) {
   const args = { send: false };
@@ -36,6 +37,11 @@ function parse(argv) {
   }
   if (args.template !== 'invite' && args.template !== 'final') throw new Error('--template must be invite or final');
   if (args.template === 'final' && !args.slot) throw new Error('--template final needs --slot <id>');
+  if (args.at) {
+    const when = Date.parse(args.at);
+    if (Number.isNaN(when) || when <= Date.now()) throw new Error('--at needs a future date and time, e.g. 2026-12-22T18:30:00+01:00');
+    args.at = new Date(when).toISOString();
+  }
   return args;
 }
 
@@ -60,14 +66,19 @@ export async function run(argv, env, deps = {}) {
   // A test message looks up that one address only (quotes doubled: wrangler takes no parameters).
   const test = args.to?.trim().toLowerCase();
   const only = test ? ` WHERE email = '${test.replaceAll("'", "''")}'` : '';
-  const listed = query(`SELECT email, unsubscribe_token, email_opt_out_at, webinar_withdrawn_at FROM waitlist${only} ORDER BY id`);
+  const listed = query(`SELECT email, unsubscribe_token, email_opt_out_at, webinar_withdrawn_at, invite_sent_at, EXISTS(SELECT 1 FROM webinar_availability a WHERE a.email = waitlist.email) AS answered FROM waitlist${only} ORDER BY id`);
   const allowed = (p) => !p.email_opt_out_at && !p.webinar_withdrawn_at;
   const match = test && listed.find((p) => p.email === test);
-  let people = listed.filter(allowed);
+  // The invite asks for availability: it never goes to someone who answered or already got it.
+  const wanted = (p) => allowed(p) && (args.template !== 'invite' || (!p.answered && !p.invite_sent_at));
+  let people = listed.filter(wanted);
   if (args.to) people = match && !allowed(match) ? [] : [{ email: args.to, unsubscribe_token: match?.unsubscribe_token }];
   const tokens = new Map(people.map((p) => [p.email, p.unsubscribe_token]));
   const recipients = people.map((p) => p.email);
   log(`Subject: ${message.subject}\n\n${message.text}\n`);
+  if (!args.to) {
+    log(`Adherents: ${listed.length}. Answered: ${listed.filter((p) => p.answered).length}. Already invited: ${listed.filter((p) => p.invite_sent_at).length}. To write to: ${people.length}.`);
+  }
   if (!args.send) {
     log(`DRY RUN: ${recipients.length} recipient(s), nothing sent. Add --send to send.`);
     return;
@@ -82,6 +93,17 @@ export async function run(argv, env, deps = {}) {
   const pending = recipients.filter((email) => !done.has(hashOf(email)));
   if (pending.length < recipients.length) log(`Skipping ${recipients.length - pending.length} already sent.`);
 
+  // The database is the memory of who was invited, and it is written BEFORE the message goes
+  // out: if the write fails, that person is not written to; if the send fails, the mark is
+  // cleared so the next run retries. A run on a fresh machine (no local ledger) still skips them.
+  const marking = args.template === 'invite' && !args.to;
+  const where = (email) => `WHERE email = '${email.replaceAll("'", "''")}'`;
+  const claim = (email) => marking && query(`UPDATE waitlist SET invite_sent_at = '${new Date().toISOString()}' ${where(email)} AND invite_sent_at = ''`);
+  const release = (email) => {
+    if (!marking) return;
+    try { query(`UPDATE waitlist SET invite_sent_at = '' ${where(email)}`); } catch { log(`Could not clear the invitation mark for ${email}: clear it by hand to retry.`); }
+  };
+
   let failed = 0;
   for (const [index, email] of pending.entries()) {
     const token = tokens.get(email);
@@ -89,11 +111,23 @@ export async function run(argv, env, deps = {}) {
     const headers = token
       ? { 'List-Unsubscribe': `<${site}/api/unsubscribe?token=${token}>, ${mailto}`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
       : { 'List-Unsubscribe': mailto };
-    const status = await sendEmail(
-      env,
-      { to: [email], ...build(token ? `${site}/unsubscribe.html?token=${token}` : ''), headers },
-      { fetch: deps.fetch, log, idempotencyKey: `webinar-${campaign}/${hashOf(email)}` },
-    );
+    claim(email);
+    let status;
+    try {
+      status = await sendEmail(
+        env,
+        { to: [email], ...build(token ? `${site}/unsubscribe.html?token=${token}` : ''), headers, ...(args.at ? { scheduled_at: args.at } : {}) },
+        { fetch: deps.fetch, log, idempotencyKey: `webinar-${campaign}/${hashOf(email)}` },
+      );
+    } catch (error) {
+      // The outcome is unknown (the message may have left): keep the mark, so the worst case is
+      // one person skipped, never one person written to twice. Clear it by hand to retry.
+      log(`Outcome unknown for ${email}: the invitation mark was kept.`);
+      throw error;
+    }
+    // Status 0 means Resend never answered: the message may have left, so the mark stays.
+    if (status === 0) log(`Outcome unknown for ${email}: the invitation mark was kept.`);
+    else if (status < 200 || status >= 300) release(email);
     if (status === 429) {
       throw new Error(`Resend limit reached: ${failed + pending.length - index} not sent. Run the same command again later.`);
     }
@@ -102,7 +136,7 @@ export async function run(argv, env, deps = {}) {
     await sleep(DELAY_MS);
   }
   if (failed > 0) throw new Error(`${failed} of ${pending.length} emails failed. Run the same command again to retry them.`);
-  log(`Sent ${pending.length} email(s).`);
+  log(`${args.at ? 'Scheduled' : 'Sent'} ${pending.length} email(s).`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

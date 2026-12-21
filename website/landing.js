@@ -134,8 +134,10 @@
     var section = document.getElementById('goal');
     var goal = Number(section && section.getAttribute('data-goal')) || 100;
     var shown = Math.min(total, goal);
-    document.getElementById('goal-count').textContent =
-      t('goal.progress').replace('{n}', String(total)).replace('{goal}', String(goal));
+    // Past the goal the counter keeps growing, without the "of 100".
+    document.getElementById('goal-count').textContent = total >= goal
+      ? t('goal.total').replace('{n}', String(total))
+      : t('goal.progress').replace('{n}', String(total)).replace('{goal}', String(goal));
     document.getElementById('goal-left').textContent = total >= goal
       ? t('goal.reached')
       : t('goal.left').replace('{left}', String(goal - total));
