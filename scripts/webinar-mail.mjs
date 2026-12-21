@@ -120,7 +120,9 @@ export async function run(argv, env, deps = {}) {
         { fetch: deps.fetch, log, idempotencyKey: `webinar-${campaign}/${hashOf(email)}` },
       );
     } catch (error) {
-      release(email);
+      // The outcome is unknown (the message may have left): keep the mark, so the worst case is
+      // one person skipped, never one person written to twice. Clear it by hand to retry.
+      log(`Outcome unknown for ${email}: the invitation mark was kept.`);
       throw error;
     }
     if (status < 200 || status >= 300) release(email);

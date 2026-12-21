@@ -235,3 +235,14 @@ test('if the invitation cannot be recorded in the database, nothing is sent to t
   assert.equal(bodies.length, 0);
   assert.equal(row(db, 'a@example.com').invite_sent_at, '');
 });
+
+test('when a send ends with an unknown outcome, the mark stays so nobody is written to twice', async () => {
+  const db = await database();
+  join(db, 'a@example.com');
+  await assert.rejects(run(['--template', 'invite', '--send'], mailEnv, {
+    query: query(db), log: () => {}, sleep: async () => {}, ledgerPath: '/dev/null',
+    fetch: async () => { throw new Error('socket hang up'); },
+  }));
+  assert.match(row(db, 'a@example.com').invite_sent_at, /^2\d{3}-/);
+  assert.deepEqual((await mail(db, ['--template', 'invite', '--send'])).to, []);
+});
