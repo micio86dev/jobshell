@@ -157,6 +157,33 @@ test('D1 stores the source columns with the entry', async () => {
   const db = { prepare(sql) { return { bind(...a) { bound.push({ sql, a }); return this; }, async run() { return { meta: { changes: 1 } }; }, async first() { return { n: 1 }; }, async all() { return { results: [] }; } }; } };
   await handleJoin(post({ ...valid, utmSource: 'reddit', utmMedium: 'post', utmCampaign: 'dic', ref: 'ana' }), { DB: db });
   const insert = bound.find((b) => b.sql.startsWith('INSERT'));
-  assert.match(insert.sql, /consent_version, utm_source, utm_medium, utm_campaign, ref\)/);
-  assert.deepEqual(insert.a.slice(8), ['reddit', 'post', 'dic', 'ana']);
+  assert.match(insert.sql, /consent_version, utm_source, utm_medium, utm_campaign, ref, /);
+  assert.deepEqual(insert.a.slice(8, 12), ['reddit', 'post', 'dic', 'ana']);
+});
+
+test('the first touch is allowlisted and capped: no markup, no full referrer, no path query, no odd timestamp', () => {
+  const NOW = Date.parse('2026-12-21T10:00:00.000Z');
+  const ok = validate({
+    ...valid,
+    utmSource: '<b>linkedin</b>', utmMedium: 'organic_social', utmCampaign: 'x'.repeat(300), utmContent: 'post 1; DROP',
+    ref: 'share', referrerHost: 'WWW.LinkedIn.com/feed?token=secret', landingPath: '/?a=1', firstTouchAt: 'yesterday',
+  }, NOW);
+  assert.equal(ok.ok, true);
+  const v = ok.value;
+  assert.equal(v.utmSource, 'blinkedinb');
+  assert.equal(v.utmCampaign.length, 100);
+  assert.equal(v.utmContent, 'post 1 DROP');
+  assert.equal(v.referrerHost, '');
+  assert.equal(v.landingPath, '');
+  assert.equal(v.firstTouchAt, '2026-12-21T10:00:00.000Z');
+});
+
+test('a plausible first touch is kept and an implausible time is replaced by the request time', () => {
+  const NOW = Date.parse('2026-12-21T10:00:00.000Z');
+  const keep = (at) => validate({ ...valid, landingPath: '/privacy.html', firstTouchAt: at }, NOW).value;
+  assert.equal(keep('2026-12-21T09:30:00.000Z').firstTouchAt, '2026-12-21T09:30:00.000Z');
+  assert.equal(keep('2026-12-21T09:30:00.000Z').landingPath, '/privacy.html');
+  assert.equal(keep('2026-12-19T09:30:00.000Z').firstTouchAt, '2026-12-21T10:00:00.000Z');
+  assert.equal(keep('2027-01-01T00:00:00.000Z').firstTouchAt, '2026-12-21T10:00:00.000Z');
+  assert.equal(validate(valid, NOW).value.referrerHost, '');
 });

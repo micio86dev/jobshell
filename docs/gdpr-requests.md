@@ -9,12 +9,12 @@ multi-factor authentication on the Cloudflare, GitHub, Resend and mailbox accoun
 1. Check the request comes from the address it concerns (reply to it and wait for confirmation).
 2. With `D1_DATABASE_NAME`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` set, run
    `node scripts/gdpr.mjs <export|delete|hide|withdraw-webinar|unsubscribe> <email>`.
-3. Send an export to that address only, then delete the local file.
+3. Send an export to that address only, then delete the local file. The export is `SELECT *` on both tables, so it carries the first-touch source fields (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `ref`, `referrer_host`, `landing_path`, `first_touch_at`) together with the rest of the record. Erasure removes the same rows, so the source goes with them.
 4. Rectification: change the field with `wrangler d1 execute`, or delete and let the person sign up again.
 5. Record the date, the action and the outcome outside this repository.
 
 ## Retention
-`.github/workflows/waitlist-retention.yml` runs daily and deletes rows older than 23 months.
+`.github/workflows/waitlist-retention.yml` runs daily and deletes rows older than 23 months. The source fields are columns of those rows, so they follow the same limit; there is no separate source table to purge.
 GitHub runs schedules from the default branch only and disables them after 60 days without
 repository activity: check the workflow's last run monthly.
 

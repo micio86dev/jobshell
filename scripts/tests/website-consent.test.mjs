@@ -32,6 +32,7 @@ function open(store = new Map()) {
     store, click,
     beacons: () => nodes.filter((n) => n.tag === 'script'),
     banner: () => nodes.filter((n) => n.attributes.role === 'dialog' && !n.removed).length,
+    dialogText: () => nodes.findLast((n) => n.attributes.role === 'dialog').children[0].textContent,
     reloads: () => reloads,
     sends: () => sends,
     leave: () => navigator.sendBeacon('https://cloudflareinsights.com/cdn-cgi/rum'),
@@ -112,4 +113,13 @@ test('the banner classes do not collide with classes the pages already use', asy
     const text = await readFile(new URL(`../../website/${name}`, import.meta.url), 'utf8');
     for (const cls of own) assert.doesNotMatch(text, new RegExp(`(class="[^"]*(?<![\\w-])|\\.)${cls}(?![\\w-])`), `${cls} in ${name}`);
   }
+});
+
+test('the dialog itself says that the choice can be changed at any time, whichever way it is set', () => {
+  const on = open();
+  on.click('Statistics preferences');
+  assert.match(on.dialogText(), /any time/);
+  const off = open(new Map([[KEY, 'off']]));
+  off.click('Statistics preferences');
+  assert.match(off.dialogText(), /any time/);
 });

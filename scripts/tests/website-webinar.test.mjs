@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { resetRateLimit } from '../../functions/_lib/waitlist.js';
 import { handleWebinarGet, handleWebinarPost, createMemoryWebinarStore, createD1WebinarStore } from '../../functions/_lib/webinar.js';
@@ -231,7 +231,10 @@ test('the invite and final announcement link back to the form, without em dashes
 
 test('the D1 store runs against the real schema: one row per email, first date kept', async () => {
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(readFileSync(new URL('../../migrations/0004_webinar.sql', import.meta.url), 'utf8'));
+  // Every migration in order, as production applies them.
+  for (const name of readdirSync(new URL('../../migrations/', import.meta.url)).sort()) {
+    sqlite.exec(readFileSync(new URL(`../../migrations/${name}`, import.meta.url), 'utf8'));
+  }
   const db = {
     prepare(sql) {
       const statement = sqlite.prepare(sql.replace(/\?\d+/g, (p) => `$p${p.slice(1)}`));

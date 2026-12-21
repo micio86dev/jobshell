@@ -123,13 +123,17 @@
   function collect() {
     var slots = [];
     for (var id in boxes) if (boxes[id].checked) slots.push(id);
-    return {
+    var body = {
       email: byId('w-email').value,
       note: byId('w-note').value,
       slots: slots,
       consent: byId('w-consent').checked,
       website: byId('w-website').value,
     };
+    // The first touch of this visit, read by landing.js (memory only). Absent when there is none.
+    var touch = window.JobshellFirstTouch || {};
+    for (var key in touch) if (Object.prototype.hasOwnProperty.call(touch, key)) body[key] = touch[key];
+    return body;
   }
 
   function onSubmit(event) {

@@ -36,3 +36,33 @@ Opt-out is offered under GDPR art. 21 (legitimate interest), although the guide 
 
 If certainty is required, ask a privacy adviser about these three points. The conservative
 alternative is loading the beacon only after consent.
+
+## Browser storage and third-party loads, 2026-12-21
+
+Method: code (`website/consent.js`, `website/_headers`, every page's `<script>` tags) and
+`curl -D -` on `/`, `/privacy.html` and a `?utm_source=` URL (no cookie in any response). A clean-profile
+browser check of the same list is recorded after deploy, in the compliance report.
+
+| Item | Provider | Purpose | Duration | Class | Can identify a person or device |
+| --- | --- | --- | --- | --- | --- |
+| localStorage `jobshell.analytics` = `off` | Jobshell | remember the statistics opt-out | until turned back on | strictly necessary | no |
+| localStorage `jobshell.analytics.probe` | Jobshell | check that the opt-out can be saved | written and removed at once, every load | strictly necessary | no |
+| Web Analytics script and report request | Cloudflare (processor) | aggregate visits and performance | six months of access | audience measurement, not strictly necessary | page address with query, referrer, per-view random id, IP in transit (Cloudflare says it is discarded) |
+| `NEL` and `Report-To` response headers (`success_fraction` 0, `max_age` 604800) | Cloudflare (hosting default) | the browser may report a failed load | browser remembers the endpoint 7 days | hosting diagnostics | page address and IP in transit, only on failure |
+
+State by state:
+- Before a choice, the script loads (opt-out model) and the probe is written then removed.
+- After opting out: key `off`, the page reloads, the script is not loaded again.
+- After opting back in: key removed, script loads.
+- Return visit: the saved opt-out holds. If storage is blocked, the script never loads.
+- The site stores no IP address, full URL, referrer or analytics identifier. The first touch (migration
+  0007) keeps only the referring host, the landing path without query, and utm and ref labels, and
+  lives in page memory until a form is sent.
+
+Banner: with this inventory a consent banner is not required if the audience-measurement exemption
+holds, and adding one would be optional. It becomes necessary if the exemption does not apply to this
+script, because the script loads before any choice. That question is for the Spanish adviser (risks 1
+to 3 above and risk 4 below).
+
+4. The `NEL` reporting headers come from the Cloudflare zone, not from this repository. They are
+   disclosed in the notice. Whether to switch them off in the zone is a hosting decision.

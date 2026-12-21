@@ -230,10 +230,14 @@
     showFieldErrors({});
   }
 
-  // Only these four values are read from the link, so nothing else in the query is ever sent.
-  function campaignSource() {
-    var found = { utm_source: '', utm_medium: '', utm_campaign: '', ref: '' };
-    var query = (window.location && window.location.search || '').replace(/^\?/, '');
+  // First touch of this visit, read once when the page loads and kept in memory only: nothing is
+  // stored in the browser. Only these five values are read from the link, so nothing else in the
+  // query is ever sent. Of the referring page only the host is kept, never its address, and of this
+  // page only the path, never its query.
+  function readFirstTouch() {
+    var found = { utm_source: '', utm_medium: '', utm_campaign: '', utm_content: '', ref: '' };
+    var location = window.location || {};
+    var query = (location.search || '').replace(/^\?/, '');
     var pairs = query ? query.split('&') : [];
     for (var i = 0; i < pairs.length; i++) {
       var at = pairs[i].indexOf('=');
@@ -241,8 +245,26 @@
       if (!Object.prototype.hasOwnProperty.call(found, key) || at === -1) continue;
       try { found[key] = decodeURIComponent(pairs[i].slice(at + 1).replace(/\+/g, ' ')).slice(0, 100); } catch (e) { /* a malformed value is dropped */ }
     }
-    return found;
+    var referrerHost = '';
+    try {
+      var host = new URL(document.referrer).hostname.toLowerCase();
+      var own = new URL(location.origin).hostname.toLowerCase();
+      if (host && host !== own) referrerHost = host;
+    } catch (e) { /* no referrer, or not an address */ }
+    return {
+      utmSource: found.utm_source,
+      utmMedium: found.utm_medium,
+      utmCampaign: found.utm_campaign,
+      utmContent: found.utm_content,
+      ref: found.ref,
+      referrerHost: referrerHost,
+      landingPath: location.pathname || '',
+      firstTouchAt: new Date().toISOString(),
+    };
   }
+  var firstTouch = readFirstTouch();
+  // The webinar form, a separate script on the same page, sends the same snapshot.
+  window.JobshellFirstTouch = firstTouch;
 
   // Collect the form fields into the JSON payload the API expects.
   function collect(form) {
@@ -253,7 +275,6 @@
     }
     var consentBox = document.getElementById('f-consent');
     var publicBox = document.getElementById('f-public');
-    var source = campaignSource();
     return {
       name: (document.getElementById('f-name') || {}).value || '',
       email: (document.getElementById('f-email') || {}).value || '',
@@ -263,10 +284,14 @@
       website: (form.querySelector('input[name="website"]') || {}).value || '',
       consent: consentBox ? consentBox.checked : false,
       publicListing: publicBox ? publicBox.checked : false,
-      utmSource: source.utm_source,
-      utmMedium: source.utm_medium,
-      utmCampaign: source.utm_campaign,
-      ref: source.ref,
+      utmSource: firstTouch.utmSource,
+      utmMedium: firstTouch.utmMedium,
+      utmCampaign: firstTouch.utmCampaign,
+      utmContent: firstTouch.utmContent,
+      ref: firstTouch.ref,
+      referrerHost: firstTouch.referrerHost,
+      landingPath: firstTouch.landingPath,
+      firstTouchAt: firstTouch.firstTouchAt,
     };
   }
 

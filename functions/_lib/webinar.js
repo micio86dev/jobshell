@@ -2,18 +2,18 @@
 // The form opens once the waitlist reaches the threshold and takes answers from adherents only; Alessandro picks the date by hand from
 // the aggregate. Like the waitlist, it runs without the Pages runtime and falls back to memory
 // when no D1 database is bound.
-import { EMAIL_RE, MAX_BODY_BYTES, clean, json, rateLimited, sameHost, storeFor } from './waitlist.js';
+import { EMAIL_RE, MAX_BODY_BYTES, clean, firstTouch, json, rateLimited, sameHost, storeFor } from './waitlist.js';
 import { notifyAnswer } from './webinar-email.js';
 import { SLOTS, THRESHOLD, TIMEZONE } from './webinar-slots.js';
 
 /** The version of the consent text a person agreed to (see the privacy notice). */
-export const CONSENT_VERSION = '2026-12-20.1';
+export const CONSENT_VERSION = '2026-12-21.1';
 export const RATE_LIMIT = { max: 10, windowMs: 60 * 60 * 1000 };
 
 const SLOT_IDS = SLOTS.map((s) => s.id);
 
 /** Validates a raw payload. Returns `{ ok: true, value }` or `{ ok: false, fields }` with error codes. */
-export function validate(input) {
+export function validate(input, now = Date.now()) {
   const body = input && typeof input === 'object' ? input : {};
   const fields = {};
 
@@ -28,7 +28,7 @@ export function validate(input) {
   if (body.consent !== true) fields.consent = 'required';
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
-  return { ok: true, value: { email, slots, note: clean(body.note, 280) } };
+  return { ok: true, value: { email, slots, note: clean(body.note, 280), ...firstTouch(body, now) } };
 }
 
 /** Turns `{ responses, counts }` into the public view: most requested first, then by date. */
@@ -65,12 +65,13 @@ export function createMemoryWebinarStore() {
 export function createD1WebinarStore(db) {
   return {
     async upsert(entry) {
+      // The first touch is written with the row and never updated: a later answer keeps it.
       // created_at is written once: getting back this request's time means the row is new.
       const row = await db
         .prepare(
-          'INSERT INTO webinar_availability (email, slots, note, consent_version, consent_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5) ON CONFLICT (email) DO UPDATE SET slots = excluded.slots, note = excluded.note, consent_version = excluded.consent_version, consent_at = excluded.consent_at, updated_at = excluded.updated_at RETURNING created_at',
+          'INSERT INTO webinar_availability (email, slots, note, consent_version, consent_at, created_at, updated_at, utm_source, utm_medium, utm_campaign, utm_content, ref, referrer_host, landing_path, first_touch_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT (email) DO UPDATE SET slots = excluded.slots, note = excluded.note, consent_version = excluded.consent_version, consent_at = excluded.consent_at, updated_at = excluded.updated_at RETURNING created_at',
         )
-        .bind(entry.email, JSON.stringify(entry.slots), entry.note, CONSENT_VERSION, entry.now)
+        .bind(entry.email, JSON.stringify(entry.slots), entry.note, CONSENT_VERSION, entry.now, entry.utmSource ?? '', entry.utmMedium ?? '', entry.utmCampaign ?? '', entry.utmContent ?? '', entry.ref ?? '', entry.referrerHost ?? '', entry.landingPath ?? '', entry.firstTouchAt ?? '')
         .first();
       return { created: row?.created_at === entry.now };
     },
@@ -133,7 +134,7 @@ export async function handleWebinarPost(request, env = {}, deps = {}) {
     return json(200, { ok: true, updated: false, selected: [], aggregate: summarize(await store.aggregate()) });
   }
 
-  const checked = validate(body);
+  const checked = validate(body, now);
   if (!checked.ok) return json(400, { error: 'invalid', fields: checked.fields });
 
   // Only adherents answer, so nothing they already gave when joining is asked again.
