@@ -93,18 +93,16 @@ export async function run(argv, env, deps = {}) {
   const pending = recipients.filter((email) => !done.has(hashOf(email)));
   if (pending.length < recipients.length) log(`Skipping ${recipients.length - pending.length} already sent.`);
 
-  // The database is the memory of who was invited. A failed write is counted, never fatal: the
-  // message is already with Resend, and the next run repairs it from the local ledger.
-  let unrecorded = 0;
-  const record = (email) => {
-    if (args.template !== 'invite' || args.to) return;
-    try {
-      query(`UPDATE waitlist SET invite_sent_at = '${new Date().toISOString()}' WHERE email = '${email.replaceAll("'", "''")}' AND invite_sent_at = ''`);
-    } catch {
-      unrecorded += 1;
-    }
+  // The database is the memory of who was invited, and it is written BEFORE the message goes
+  // out: if the write fails, that person is not written to; if the send fails, the mark is
+  // cleared so the next run retries. A run on a fresh machine (no local ledger) still skips them.
+  const marking = args.template === 'invite' && !args.to;
+  const where = (email) => `WHERE email = '${email.replaceAll("'", "''")}'`;
+  const claim = (email) => marking && query(`UPDATE waitlist SET invite_sent_at = '${new Date().toISOString()}' ${where(email)} AND invite_sent_at = ''`);
+  const release = (email) => {
+    if (!marking) return;
+    try { query(`UPDATE waitlist SET invite_sent_at = '' ${where(email)}`); } catch { log(`Could not clear the invitation mark for ${email}: clear it by hand to retry.`); }
   };
-  for (const email of recipients) if (done.has(hashOf(email))) record(email);
 
   let failed = 0;
   for (const [index, email] of pending.entries()) {
@@ -113,23 +111,27 @@ export async function run(argv, env, deps = {}) {
     const headers = token
       ? { 'List-Unsubscribe': `<${site}/api/unsubscribe?token=${token}>, ${mailto}`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
       : { 'List-Unsubscribe': mailto };
-    const status = await sendEmail(
-      env,
-      { to: [email], ...build(token ? `${site}/unsubscribe.html?token=${token}` : ''), headers, ...(args.at ? { scheduled_at: args.at } : {}) },
-      { fetch: deps.fetch, log, idempotencyKey: `webinar-${campaign}/${hashOf(email)}` },
-    );
+    claim(email);
+    let status;
+    try {
+      status = await sendEmail(
+        env,
+        { to: [email], ...build(token ? `${site}/unsubscribe.html?token=${token}` : ''), headers, ...(args.at ? { scheduled_at: args.at } : {}) },
+        { fetch: deps.fetch, log, idempotencyKey: `webinar-${campaign}/${hashOf(email)}` },
+      );
+    } catch (error) {
+      release(email);
+      throw error;
+    }
+    if (status < 200 || status >= 300) release(email);
     if (status === 429) {
       throw new Error(`Resend limit reached: ${failed + pending.length - index} not sent. Run the same command again later.`);
     }
     if (status < 200 || status >= 300) failed += 1;
-    else if (!args.to) {
-      appendFileSync(ledger, `${hashOf(email)}\n`);
-      record(email);
-    }
+    else if (!args.to) appendFileSync(ledger, `${hashOf(email)}\n`);
     await sleep(DELAY_MS);
   }
   if (failed > 0) throw new Error(`${failed} of ${pending.length} emails failed. Run the same command again to retry them.`);
-  if (unrecorded > 0) log(`${unrecorded} sent but not recorded in the database: run the same command again to record them.`);
   log(`${args.at ? 'Scheduled' : 'Sent'} ${pending.length} email(s).`);
 }
 

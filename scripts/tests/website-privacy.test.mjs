@@ -221,3 +221,17 @@ test('the invitation job sends once, on its own date, and only through the guard
   assert.match(job, /2026-12-21T08:00:00Z/);
   assert.doesNotMatch(job, /--template final/);
 });
+
+test('if the invitation cannot be recorded in the database, nothing is sent to that person', async () => {
+  const db = await database();
+  join(db, 'a@example.com');
+  const bodies = [];
+  const real = query(db);
+  await assert.rejects(run(['--template', 'invite', '--send'], mailEnv, {
+    query: (sql) => { if (sql.startsWith('UPDATE')) throw new Error('D1 down'); return real(sql); },
+    log: () => {}, sleep: async () => {}, ledgerPath: '/dev/null',
+    fetch: async (_url, init) => { bodies.push(init); return new Response('{}', { status: 200 }); },
+  }), /D1 down|not sent/);
+  assert.equal(bodies.length, 0);
+  assert.equal(row(db, 'a@example.com').invite_sent_at, '');
+});
