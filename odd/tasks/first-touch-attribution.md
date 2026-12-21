@@ -13,8 +13,8 @@ Branch: feat/first-touch-attribution. Delivery: ask-on-risk (push, PR and deploy
 - S7 (decision 2026-12-21): first touch covers the current visit only, kept in memory, never stored in the browser.
 
 ## Tasks
-- T1 (S1-S4, S7) migration 0007, client snapshot, server `firstTouch`, stores, report script, tests. Route: inline. Status: done, 122 website tests green (110 before, RED observed with 6 failing), lint clean. Commit: this one.
-- T2 (S5, S6) CONSENT_VERSION 2026-12-21.1, privacy copy IT/EN/ES, storage table, dialog copy, docs, tests. Route: inline. Status: open.
+- T1 (S1-S4, S7) migration 0007, client snapshot, server `firstTouch`, stores, report script, tests. Route: inline. Status: done, 122 website tests green (110 before, RED observed with 6 failing), lint clean. Commit: ad413dd.
+- T2 (S5, S6) CONSENT_VERSION 2026-12-21.1, privacy copy IT/EN/ES, storage table, dialog copy, docs, tests. Route: inline. Status: done, 130 website tests green (RED observed with 6 failing before the copy), lint clean. Commit: next one.
 - T3 deploy (migration, then site) and production verification. Status: needs maintainer go-ahead.
 
 ## Log

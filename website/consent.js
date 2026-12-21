@@ -7,9 +7,9 @@
   var TOKEN = "19ffb7b6e9ad4b5aa2614aa9f9a6798d";
 
   var TEXT = {
-    it: { label: "Statistiche", on: "Le statistiche aggregate su visite e pagine viste sono attive.", off: "Le statistiche sono disattivate in questo browser.", more: "Informativa privacy", turnOff: "Disattiva", turnOn: "Attiva", close: "Chiudi", settings: "Preferenze statistiche" },
-    en: { label: "Statistics", on: "Aggregate statistics on visits and page views are on.", off: "Statistics are off in this browser.", more: "Privacy notice", turnOff: "Turn off", turnOn: "Turn on", close: "Close", settings: "Statistics preferences" },
-    es: { label: "Estadísticas", on: "Las estadísticas agregadas de visitas y páginas vistas están activadas.", off: "Las estadísticas están desactivadas en este navegador.", more: "Política de privacidad", turnOff: "Desactivar", turnOn: "Activar", close: "Cerrar", settings: "Preferencias de estadísticas" },
+    it: { label: "Statistiche", on: "Le statistiche aggregate su visite e pagine viste sono attive. Puoi disattivarle in qualsiasi momento.", off: "Le statistiche sono disattivate in questo browser. Puoi riattivarle in qualsiasi momento.", more: "Informativa privacy", turnOff: "Disattiva", turnOn: "Attiva", close: "Chiudi", settings: "Preferenze statistiche" },
+    en: { label: "Statistics", on: "Aggregate statistics on visits and page views are on. You can turn them off at any time.", off: "Statistics are off in this browser. You can turn them on again at any time.", more: "Privacy notice", turnOff: "Turn off", turnOn: "Turn on", close: "Close", settings: "Statistics preferences" },
+    es: { label: "Estadísticas", on: "Las estadísticas agregadas de visitas y páginas vistas están activadas. Puedes desactivarlas en cualquier momento.", off: "Las estadísticas están desactivadas en este navegador. Puedes volver a activarlas en cualquier momento.", more: "Política de privacidad", turnOff: "Desactivar", turnOn: "Activar", close: "Cerrar", settings: "Preferencias de estadísticas" },
   };
 
   var CSS = ".analytics-consent{position:fixed;left:16px;right:16px;bottom:16px;z-index:50;max-width:560px;margin:0 auto;padding:16px 18px;border-radius:12px;border:1px solid #8886;background:Canvas;color:CanvasText;box-shadow:0 12px 32px -12px #0008;font-size:.95rem}" +

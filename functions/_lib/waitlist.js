@@ -13,7 +13,7 @@ export const MAX_BODY_BYTES = 4096;
 const LATEST_LIMIT = 5;
 
 /** The version of the consent text and privacy notice a person agreed to (kept with their entry). */
-export const CONSENT_VERSION = '2026-12-20.1';
+export const CONSENT_VERSION = '2026-12-21.1';
 
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 
