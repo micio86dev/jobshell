@@ -33,7 +33,7 @@ const view = (counts = {}, responses = 0) => ({
     .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id)),
 });
 
-async function mount({ open = true, hash = '', post } = {}) {
+async function mount({ open = true, hash = '', post, firstTouch } = {}) {
   const nodes = new Map();
   const get = (id) => {
     if (!nodes.has(id)) nodes.set(id, element(id));
@@ -49,6 +49,7 @@ async function mount({ open = true, hash = '', post } = {}) {
     window: {
       JobshellI18n: { t: (key) => key, lang: () => 'it' },
       location: { hash },
+      JobshellFirstTouch: firstTouch,
       addEventListener(t, h) { listeners[t] = h; },
     },
     document: { getElementById: get, createElement: element, addEventListener(t, h) { documentListeners[t] = h; } },
@@ -193,4 +194,19 @@ test('the form says which email to use and links to the sign-up for the others',
   const field = html.slice(html.indexOf('id="webinar-form"'), html.indexOf('id="w-slots"'));
   assert.match(field, /stessa email con cui hai aderito/);
   assert.match(field, /href="#aderisci"/);
+});
+
+test('the webinar answer sends the first touch of this visit, and nothing when there is none', async () => {
+  const ok = { status: 200, json: async () => ({ ok: true, updated: false, selected: [SLOTS[0].id], aggregate: view({ [SLOTS[0].id]: 1 }, 1) }) };
+  const touch = { utmSource: 'linkedin', utmMedium: '', utmCampaign: '', utmContent: '', ref: '', referrerHost: 'www.linkedin.com', landingPath: '/', firstTouchAt: '2026-12-21T09:59:00.000Z' };
+  const withTouch = await mount({ post: ok, firstTouch: touch });
+  withTouch.fill();
+  await withTouch.submit();
+  const body = JSON.parse(posts(withTouch)[0].options.body);
+  assert.deepEqual([body.utmSource, body.referrerHost, body.landingPath, body.firstTouchAt], ['linkedin', 'www.linkedin.com', '/', '2026-12-21T09:59:00.000Z']);
+  const without = await mount({ post: ok });
+  without.fill();
+  await without.submit();
+  const empty = JSON.parse(posts(without)[0].options.body);
+  assert.deepEqual([empty.utmSource, empty.referrerHost, empty.firstTouchAt], [undefined, undefined, undefined]);
 });

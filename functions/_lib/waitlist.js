@@ -24,8 +24,35 @@ export const clean = (value, max) =>
 const source = (value) =>
   typeof value === 'string' ? value.replace(/[^A-Za-z0-9._~:+ -]/g, '').trim().slice(0, 100) : '';
 
+const HOST_RE = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/;
+const PATH_RE = /^\/[A-Za-z0-9/._~-]*$/;
+const ISO_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The first touch of a visit, from the page's own report: the campaign labels, the host of the
+ * referring site, the landing page and the arrival time. Everything is allowlisted and capped, and
+ * anything that does not fit is dropped, never repaired: no full referrer, no query, no identifier.
+ * An arrival time that is not a recent ISO time is replaced by the time of this request.
+ */
+export function firstTouch(body, now = Date.now()) {
+  const text = (v) => (typeof v === 'string' ? v : '');
+  const host = text(body.referrerHost).trim().toLowerCase();
+  const path = text(body.landingPath).trim();
+  const at = text(body.firstTouchAt).trim();
+  const time = ISO_RE.test(at) ? Date.parse(at) : NaN;
+  const plausible = Number.isFinite(time) && time <= now + 60_000 && time >= now - DAY_MS;
+  return {
+    utmSource: source(body.utmSource), utmMedium: source(body.utmMedium),
+    utmCampaign: source(body.utmCampaign), utmContent: source(body.utmContent), ref: source(body.ref),
+    referrerHost: host.length <= 253 && HOST_RE.test(host) ? host : '',
+    landingPath: path.length <= 200 && PATH_RE.test(path) ? path : '',
+    firstTouchAt: new Date(plausible ? time : now).toISOString(),
+  };
+}
+
 /** Validates a raw payload. Returns `{ ok: true, value }` or `{ ok: false, fields }` with error codes. */
-export function validate(input) {
+export function validate(input, now = Date.now()) {
   const body = input && typeof input === 'object' ? input : {};
   const fields = {};
 
@@ -50,11 +77,7 @@ export function validate(input) {
   const publicListing = body.publicListing === true;
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
-  return { ok: true, value: {
-      name, email, role, city, interests, publicListing,
-      utmSource: source(body.utmSource), utmMedium: source(body.utmMedium),
-      utmCampaign: source(body.utmCampaign), ref: source(body.ref),
-    } };
+  return { ok: true, value: { name, email, role, city, interests, publicListing, ...firstTouch(body, now) } };
 }
 
 /** Initials for the public list: at most two letters, never the full name. */
@@ -106,9 +129,9 @@ export function createD1Store(db) {
     async add(entry) {
       const result = await db
         .prepare(
-          'INSERT OR IGNORE INTO waitlist (name, email, role, city, interests, created_at, public_listing, consent_version, utm_source, utm_medium, utm_campaign, ref) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)',
+          'INSERT OR IGNORE INTO waitlist (name, email, role, city, interests, created_at, public_listing, consent_version, utm_source, utm_medium, utm_campaign, ref, utm_content, referrer_host, landing_path, first_touch_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)',
         )
-        .bind(entry.name, entry.email, entry.role, entry.city, JSON.stringify(entry.interests), entry.createdAt, entry.publicListing ? 1 : 0, CONSENT_VERSION, entry.utmSource ?? '', entry.utmMedium ?? '', entry.utmCampaign ?? '', entry.ref ?? '')
+        .bind(entry.name, entry.email, entry.role, entry.city, JSON.stringify(entry.interests), entry.createdAt, entry.publicListing ? 1 : 0, CONSENT_VERSION, entry.utmSource ?? '', entry.utmMedium ?? '', entry.utmCampaign ?? '', entry.ref ?? '', entry.utmContent ?? '', entry.referrerHost ?? '', entry.landingPath ?? '', entry.firstTouchAt ?? '')
         .run();
       return { duplicate: (result.meta?.changes ?? 0) === 0 };
     },
@@ -195,7 +218,7 @@ export async function handleJoin(request, env = {}, now = Date.now()) {
     return json(200, { ok: true, stats: buildStats(await store.stats(), store.demo) });
   }
 
-  const checked = validate(body);
+  const checked = validate(body, now);
   if (!checked.ok) return json(400, { error: 'invalid', fields: checked.fields });
 
   const { duplicate } = await store.add({ ...checked.value, createdAt: new Date(now).toISOString() });
