@@ -125,7 +125,9 @@ export async function run(argv, env, deps = {}) {
       log(`Outcome unknown for ${email}: the invitation mark was kept.`);
       throw error;
     }
-    if (status < 200 || status >= 300) release(email);
+    // Status 0 means Resend never answered: the message may have left, so the mark stays.
+    if (status === 0) log(`Outcome unknown for ${email}: the invitation mark was kept.`);
+    else if (status < 200 || status >= 300) release(email);
     if (status === 429) {
       throw new Error(`Resend limit reached: ${failed + pending.length - index} not sent. Run the same command again later.`);
     }
