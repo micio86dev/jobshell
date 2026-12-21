@@ -4,11 +4,15 @@ All notable changes to the app are listed here. Versions follow [Semantic Versio
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-21
+
 ### Added
+- Sign-ups and webinar answers keep a privacy-minimal first touch: `utm_content`, the domain of the referring site (never its address), the landing page without its query, and the arrival time, next to the existing campaign labels. The page reads them once per visit and holds them in memory only; they are deleted, exported and purged with the record they belong to. `scripts/attribution-report.mjs` reports counts by day and source, nothing personal.
 - Landing: once the waitlist reaches 100 members, a form collects members' availability for the first webinar (Italian time) and shows the counts per time range, never personal data.
 - Webinar confirmation and admin emails through Resend, plus maintainer scripts for the invite, the final date and a CSV export. Privacy notice updated to version 2026-12-18.1.
 
 ### Changed
+- Privacy notice 2026-12-21.1: source data, a table of every browser storage item and third-party load (provider, purpose, duration, legal basis), the storage probe and Cloudflare network error reports. The statistics dialog says the choice can be changed at any time.
 - Privacy notice 2026-12-18.2: webinar purpose, Resend safeguards and the mailbox that receives answer notices.
 - Website: no language switcher. Pages follow the browser language and fall back to Italian; nothing is stored in the browser.
 

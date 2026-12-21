@@ -1,0 +1,51 @@
+name: webinar-invite
+
+# Sends the first webinar invitation on 21 December 2026, 09:00 Italy time (08:00 UTC), once.
+# The job starts earlier and asks Resend to deliver at 08:00 UTC, so a late GitHub start does not
+# move the delivery. The script skips people who answered, were already invited, unsubscribed or
+# withdrew webinar consent, and records each invitation in the database, so a second run writes to
+# no one. Needs the repository secrets CLOUDFLARE_API_TOKEN (D1: edit) and RESEND_API_KEY, and the
+# variables CLOUDFLARE_ACCOUNT_ID, D1_DATABASE_NAME, JOBSHELL_CONTACT_EMAIL and RESEND_FROM_EMAIL.
+# Without them the job fails before sending anything.
+
+on:
+  schedule:
+    - cron: '20 7 21 12 *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webinar-invite
+  cancel-in-progress: false
+
+jobs:
+  invite:
+    # A schedule fires every year on this date: only the 2026 run may send.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '20 7 21 12 *')
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME }}
+      JOBSHELL_CONTACT_EMAIL: ${{ vars.JOBSHELL_CONTACT_EMAIL }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      RESEND_FROM_EMAIL: ${{ vars.RESEND_FROM_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+      - name: Send the invitation
+        run: |
+          set -eu
+          year="$(date -u +%Y)"
+          if [ "$year" != "2026" ]; then echo "this invitation is for 2026 only" >&2; exit 1; fi
+          target="2026-12-21T08:00:00Z"
+          # Deliver at the target time; if the job started late, send at once.
+          if [ "$(date -u +%s)" -lt "$(date -u -d "$target" +%s)" ]; then at="--at $target"; else at=""; fi
+          # shellcheck disable=SC2086
+          node scripts/webinar-mail.mjs --template invite $at --send

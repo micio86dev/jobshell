@@ -137,6 +137,12 @@ footer p { margin: 0 0 8px; }
 .legal dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0 0 12px; }
 .legal dt { font-weight: 600; }
 .legal dd { margin: 0; overflow-wrap: anywhere; }
+.legal .table-wrap { overflow-x: auto; margin: 12px 0 0; }
+.legal table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 0.9rem; }
+.legal caption { text-align: left; font-weight: 600; padding-bottom: 8px; }
+.legal th, .legal td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--line); }
+.legal th { background: var(--bg); }
+.legal code { overflow-wrap: anywhere; }
 
 /* Goal and progress */
 .goal { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }

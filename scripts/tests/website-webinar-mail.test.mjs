@@ -7,6 +7,7 @@ import { run } from '../webinar-mail.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { toCsv, EXPORT_SQL } from '../webinar-export.mjs';
 
+const SELECT_LIST = 'SELECT email, unsubscribe_token, email_opt_out_at, webinar_withdrawn_at, invite_sent_at, EXISTS(SELECT 1 FROM webinar_availability a WHERE a.email = waitlist.email) AS answered FROM waitlist ORDER BY id';
 const env = {
   RESEND_API_KEY: 're_x', RESEND_FROM_EMAIL: 'Jobshell <webinar@jobshell.dev>',
   JOBSHELL_CONTACT_EMAIL: 'privacy@example.com', D1_DATABASE_NAME: 'db',
@@ -37,7 +38,7 @@ test('without --send nothing is sent: it only counts the adherents and previews'
   const h = harness();
   await run(['--template', 'invite'], env, h.deps);
   assert.equal(h.sent.length, 0);
-  assert.deepEqual(h.queries, ['SELECT email FROM waitlist ORDER BY id']);
+  assert.deepEqual(h.queries, [SELECT_LIST]);
   assert.match(h.out.join('\n'), /DRY RUN.*2 recipient/);
   assert.match(h.out.join('\n'), /Scegli quando puoi partecipare/);
   assert.doesNotMatch(h.out.join('\n'), /a@x\.it/);
@@ -53,11 +54,12 @@ test('--send writes to each adherent separately, with unsubscribe and an idempot
   assert.ok(keys.every((k) => k.startsWith('webinar-invite/') && !k.includes('@')));
 });
 
-test('--to sends only to the test address and reads no adherent', async () => {
+test('--to sends only to the test address and looks up that address only', async () => {
   const h = harness();
   await run(['--template', 'invite', '--to', 'me@x.it', '--send'], env, h.deps);
   assert.deepEqual(h.sent.map((m) => m.body.to), [['me@x.it']]);
-  assert.equal(h.queries.length, 0);
+  assert.equal(h.queries.length, 1);
+  assert.match(h.queries[0], / WHERE email = '[^']+' ORDER BY id$/);
 });
 
 test('the final announcement needs a known slot', async () => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { resetRateLimit } from '../../functions/_lib/waitlist.js';
 import { handleWebinarGet, handleWebinarPost, createMemoryWebinarStore, createD1WebinarStore } from '../../functions/_lib/webinar.js';
@@ -191,11 +191,8 @@ test('a saved answer sends a confirmation and an admin notification', async () =
   assert.match(confirm.text, /ora italiana/);
   // A stranger's address can be typed into the form: the confirmation repeats none of the free text.
   assert.doesNotMatch(confirm.text + confirm.html, /ciao|developer/);
-  assert.match(admin.text, /developer/);
-  assert.match(admin.text, /mario@example\.com/);
-  assert.match(admin.text, /1 su 1/);
-  assert.ok(admin.html.includes('&lt;b&gt;ciao'));
-  for (const mail of sent) assert.doesNotMatch(mail.subject + mail.text + mail.html, /\u2014/);
+  assert.match(admin.text, /risposta di disponibilità/);
+  assert.doesNotMatch(`${admin.subject} ${admin.html} ${admin.text}`, /@|developer|ciao|1 su 1|2027/);
 });
 
 test('without Resend credentials the answer is saved and nothing is sent', async () => {
@@ -234,7 +231,10 @@ test('the invite and final announcement link back to the form, without em dashes
 
 test('the D1 store runs against the real schema: one row per email, first date kept', async () => {
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(readFileSync(new URL('../../migrations/0004_webinar.sql', import.meta.url), 'utf8'));
+  // Every migration in order, as production applies them.
+  for (const name of readdirSync(new URL('../../migrations/', import.meta.url)).sort()) {
+    sqlite.exec(readFileSync(new URL(`../../migrations/${name}`, import.meta.url), 'utf8'));
+  }
   const db = {
     prepare(sql) {
       const statement = sqlite.prepare(sql.replace(/\?\d+/g, (p) => `$p${p.slice(1)}`));

@@ -15,6 +15,7 @@ const DICT = {
   'goal.progress': '{n} su {goal} aderenti',
   'goal.left': 'ne mancano {left}',
   'goal.reached': 'Obiettivo raggiunto',
+  'goal.total': '{n} aderenti',
   'share.title': 'Jobshell',
   'share.text': 'Entra anche tu',
   'ok.copied': 'Link copiato',
@@ -44,7 +45,7 @@ function element(id) {
 }
 
 // Runs the real landing.js against a small DOM stub and returns the handles a test needs.
-function mount({ post, search = '', stats, nav = {} } = {}) {
+function mount({ post, search = '', stats, nav = {}, referrer = '', pathname = '/' } = {}) {
   const nodes = new Map();
   const get = (id) => {
     if (!nodes.has(id)) nodes.set(id, element(id));
@@ -59,6 +60,7 @@ function mount({ post, search = '', stats, nav = {} } = {}) {
 
   const events = [];
   const document = {
+    referrer,
     getElementById: get,
     createElement: (tag) => element(tag),
     addEventListener() {},
@@ -78,7 +80,7 @@ function mount({ post, search = '', stats, nav = {} } = {}) {
     return { json: async () => stats ?? ({ total: 0, byRole: {}, latest: [], demo: true }) };
   };
   const context = {
-    window: { JobshellI18n: { t: (key) => DICT[key] ?? key }, location: { search, href: `https://jobshell.dev/${search}`, origin: 'https://jobshell.dev' } },
+    window: { JobshellI18n: { t: (key) => DICT[key] ?? key }, location: { search, pathname, href: `https://jobshell.dev${pathname}${search}`, origin: 'https://jobshell.dev', hostname: 'jobshell.dev' } },
     document,
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init.detail; } },
     navigator: nav,
@@ -103,7 +105,7 @@ function mount({ post, search = '', stats, nav = {} } = {}) {
   };
   const fieldErrors = () =>
     Object.fromEntries(errNodes.map((el) => [el.getAttribute('data-err'), el.textContent]));
-  return { get, submit, calls, fieldErrors, events };
+  return { get, submit, calls, fieldErrors, events, window: context.window };
 }
 
 const validValues = {
@@ -204,6 +206,7 @@ test('the goal progress follows the real counter and never exceeds the bar', asy
   assert.equal(page.get('goal-track').getAttribute('aria-valuenow'), '37');
   const done = mount({ stats: stats(120) });
   await settle();
+  assert.equal(done.get('goal-count').textContent, '120 aderenti');
   assert.equal(done.get('goal-bar').style.width, '100%');
   assert.equal(done.get('goal-left').textContent, DICT['goal.reached']);
 });
@@ -239,4 +242,29 @@ test('a member, new or already listed, is announced to the rest of the page', as
   const refused = mount({ post: { status: 429, json: async () => ({}) } });
   await refused.submit(validValues);
   assert.equal(refused.events.length, 0);
+});
+
+test('the first touch of this visit is read once, as host only, and sent with the sign-up', async () => {
+  const page = mount({
+    search: '?utm_source=linkedin&utm_medium=organic_social&utm_campaign=c&utm_content=post1&ref=share&fbclid=secret',
+    referrer: 'https://www.linkedin.com/feed/update?x=secret', pathname: '/',
+  });
+  await page.submit(validValues);
+  const body = posted(page);
+  assert.equal(body.utmContent, 'post1');
+  assert.equal(body.referrerHost, 'www.linkedin.com');
+  assert.equal(body.landingPath, '/');
+  assert.match(body.firstTouchAt, /^\d{4}-\d\d-\d\dT/);
+  assert.ok(!JSON.stringify(body).includes('secret'));
+  assert.ok(!JSON.stringify(body).includes('/feed'));
+  assert.equal(page.window.JobshellFirstTouch.referrerHost, 'www.linkedin.com');
+});
+
+test('our own site as referrer, or none, is sent as no referrer host', async () => {
+  const own = mount({ referrer: 'https://jobshell.dev/privacy.html' });
+  await own.submit(validValues);
+  assert.equal(posted(own).referrerHost, '');
+  const none = mount({ referrer: 'not a url' });
+  await none.submit(validValues);
+  assert.equal(posted(none).referrerHost, '');
 });

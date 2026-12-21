@@ -42,7 +42,9 @@ Without a D1 binding the API keeps sign-ups in memory: nothing is persisted and 
 5. Deploy as usual (`scripts/deploy-website.sh` or the `site` workflow). `wrangler pages deploy` run from the repo root picks up `functions/` automatically.
 6. Have the privacy text reviewed (controller identity, retention, legal basis) before collecting real data.
 
-The CSP in `website/_headers` already allows what the landing needs (same-origin scripts, styles and `fetch`).
+The CSP in `website/_headers` allows same-origin scripts, styles and `fetch`, plus the two Cloudflare Web Analytics origins (`static.cloudflareinsights.com` for the script, `cloudflareinsights.com` for the beacon).
+
+The beacon is loaded by `website/consent.js` by default, unless the visitor turned it off under "Statistics preferences" (see [the assessment](website-analytics-assessment.md)). Keep Cloudflare's automatic injection disabled: it ignores the opt-out.
 
 ## First webinar availability
 
@@ -81,3 +83,11 @@ reached yet are written to. Do not delete the file while a campaign is incomplet
 
 Preview locally: `node scripts/dev-website.mjs --seed-adherents 100`.
 
+## Consent records and rights requests
+
+Apply `migrations/0005_consent_records.sql` **before** deploying code that sends campaigns or handles unsubscribes. The unsubscribe page loads no analytics, because its address carries a personal token. Rights requests, retention and recovery: [gdpr-requests.md](gdpr-requests.md).
+
+## Webinar invitation
+
+`node scripts/webinar-mail.mjs --template invite` (dry run: prints the text and `Adherents / Answered / Already invited / To write to`).
+It skips people who answered, were already invited, unsubscribed or withdrew webinar consent, and writes the time of each send to `waitlist.invite_sent_at` (migration `0006_invite_sent.sql`, apply before running). Add `--at <ISO time>` to have Resend send later (up to 30 days ahead; [Resend docs](https://resend.com/docs/dashboard/emails/schedule-email)) and `--send` to send. A scheduled message can be cancelled in the Resend dashboard; then clear the record with `UPDATE waitlist SET invite_sent_at = '' WHERE email = '...'`.
